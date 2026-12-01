@@ -2581,7 +2581,22 @@ namespace MineServer
         // ================================================================== MODPACK, MOD SOLO CLIENT, SPARK, OTTIMIZZA
 
         /// <summary>Finestra con un elenco da spuntare. Restituisce gli indici scelti, null se annullato.</summary>
+        /// <summary>Testo della finestra delle mod solo client: spuntate solo quelle sicure.</summary>
+        static string ClientText(List<ModInfo> client, int total)
+        {
+            int sure = client.Count(m => m.Sure);
+            string t = (total > 0 ? "Su " + total + " mod, " : "") + client.Count + " servono solo a chi gioca.\n";
+            if (sure > 0) t += "Spuntate: le " + sure + " che lo dichiarano loro stesse (sicuro). ";
+            if (sure < client.Count) t += "Non spuntate: le " + (client.Count - sure) + " \"probabili\" (lo dice Modrinth o il mio elenco): toglile solo se sei sicuro.\n";
+            return t + "Vanno in \"" + ModCheck.DisabledFolder + "\": non vengono cancellate e si possono rimettere con \"Mod disattivate...\".";
+        }
+
         List<int> ChooseItems(string title, string text, IList<string> items, bool allChecked, string okText)
+        {
+            return ChooseItems(title, text, items, i => allChecked, okText);
+        }
+
+        List<int> ChooseItems(string title, string text, IList<string> items, Func<int, bool> isChecked, string okText)
         {
             using (var f = new Form())
             {
@@ -2594,15 +2609,15 @@ namespace MineServer
                 f.MinimumSize = new Size(520, 320);
                 var l = new Label();
                 l.Text = text;
-                l.SetBounds(12, 10, 736, 56);
+                l.SetBounds(12, 10, 736, 72);
                 l.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
                 var list = new CheckedListBox();
                 list.CheckOnClick = true;
                 list.IntegralHeight = false;
                 list.HorizontalScrollbar = true;
-                list.SetBounds(12, 70, 736, 360);
+                list.SetBounds(12, 86, 736, 344);
                 list.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-                foreach (var it in items) list.Items.Add(it, allChecked);
+                for (int i = 0; i < items.Count; i++) list.Items.Add(items[i], isChecked(i));
                 var all = new Button();
                 all.Text = "Tutte / nessuna";
                 all.SetBounds(12, 440, 130, 28);
@@ -2825,10 +2840,8 @@ namespace MineServer
                     int moved = 0;
                     if (client.Count > 0)
                     {
-                        var pick = ChooseItems("Mod solo per il gioco",
-                            "Queste " + client.Count + " mod servono solo a chi gioca (grafica, menu, suoni...): sul server sono inutili o lo fanno crashare.\n" +
-                            "Le sposto in \"" + ModCheck.DisabledFolder + "\" (non vengono cancellate, si possono rimettere dalla scheda Mod/Plugin).",
-                            client.Select(m => m.Label).ToList(), true, "Sposta le selezionate");
+                        var pick = ChooseItems("Mod solo per il gioco", ClientText(client, -1),
+                            client.Select(m => m.Label).ToList(), i => client[i].Sure, "Sposta le selezionate");
                         if (pick != null) moved = ModCheck.Disable(c.ServerDir, pick.Select(i => client[i].File));
                     }
                     string portNote = EnsureUniquePort(target);
@@ -3015,10 +3028,9 @@ namespace MineServer
                                            "Se il server crasha all'avvio per colpa di una di queste, te lo dico io e ti propongo di toglierla." : ""));
                         return;
                     }
-                    var pick = ChooseItems("Mod solo per il gioco",
-                        "Su " + all.Count + " mod, queste " + client.Count + " servono solo a chi gioca: sul server sono inutili o lo fanno crashare.\n" +
-                        "Le sposto in \"" + ModCheck.DisabledFolder + "\": non vengono cancellate e si possono rimettere con \"Mod disattivate...\".",
-                        client.Select(m => m.Label).ToList(), true, "Sposta le selezionate");
+                    foreach (var m in all.Where(x => x.Note.Length > 0)) sl.Add("[Mod] " + (m.Name.Length > 0 ? m.Name : m.File) + ": " + m.Note);
+                    var pick = ChooseItems("Mod solo per il gioco", ClientText(client, all.Count),
+                        client.Select(m => m.Label).ToList(), i => client[i].Sure, "Sposta le selezionate");
                     if (pick == null || pick.Count == 0) return;
                     int n = ModCheck.Disable(cfg.ServerDir, pick.Select(i => client[i].File));
                     sl.Add("[Mod] Spostate " + n + " mod solo client in " + ModCheck.DisabledFolder + ".");

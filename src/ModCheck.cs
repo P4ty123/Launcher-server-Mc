@@ -19,6 +19,25 @@ namespace MineServer
         public bool ClientOnly;
         public bool ServerOk;      // qualcuno (metadati o Modrinth) dice esplicitamente che serve/va bene sul server
         public string Reason = "";
+        /// <summary>Solo client dichiarato DALLA MOD STESSA (Fabric/Quilt environment=client, Forge/NeoForge
+        /// clientSideOnly=true): il loader stesso non la usa sul server. Solo queste vengono spuntate da sole.</summary>
+        public bool Sure;
+        public bool ServerOnly;    // la mod dice environment=server, o Modrinth: client unsupported
+        public bool AddsContent;   // contiene ricette/loot/mondo/blocchi: serve sul server (e quasi sempre anche a chi gioca)
+        public bool ServerCode;    // Fabric/Quilt: ha un punto di avvio "main" o "server" (fa qualcosa sul server)
+        public string Note = "";   // fonti in disaccordo: spiegazione del perché la mod resta sul server
+
+        /// <summary>Dove serve, in parole semplici.</summary>
+        public string Side
+        {
+            get
+            {
+                if (ClientOnly) return Sure ? "solo gioco (sicuro)" : "solo gioco (probabile)";
+                if (ServerOnly) return "solo server";
+                if (AddsContent) return "server e gioco";
+                return ServerOk ? "va sul server" : "non dichiarato";
+            }
+        }
         public string Sha1 = "";
 
         public string Label
@@ -68,6 +87,39 @@ namespace MineServer
             using (var sr = new StreamReader(e.Open(), Encoding.UTF8)) return sr.ReadToEnd();
         }
 
+        /// <summary>Cartelle di dati che usa SOLO il server (ricette, loot, generazione del mondo...): una mod solo
+        /// grafica non le ha mai. "assets/x/blockstates" = la mod aggiunge blocchi.</summary>
+        static readonly Regex ContentEntry = new Regex(
+            @"^data/[^/]+/(recipes?|loot_tables?|worldgen|dimension|dimension_type|advancements?|structures?|damage_type|enchantment|forge/biome_modifier|neoforge/biome_modifier)/|^assets/[^/]+/blockstates/.+\.json$",
+            RegexOptions.IgnoreCase);
+
+        static bool HasContent(ZipArchive z)
+        {
+            foreach (var e in z.Entries)
+            {
+                string n = e.FullName.Replace('\\', '/');
+                if (n.StartsWith("data/minecraft/", StringComparison.OrdinalIgnoreCase)) continue;   // spesso solo tag/ritocchi
+                if (ContentEntry.IsMatch(n)) return true;
+            }
+            return false;
+        }
+
+        static bool HasServerEntry(object o)
+        {
+            var ep = J.O(J.P(o, "entrypoints"));
+            if (ep == null) return false;
+            foreach (var k in new[] { "main", "server", "init" })
+            {
+                object v;
+                if (ep.TryGetValue(k, out v) && v != null)
+                {
+                    var arr = J.A(v);
+                    if (arr == null || arr.Length > 0) return true;
+                }
+            }
+            return false;
+        }
+
         static readonly Regex TomlStr = new Regex(@"^\s*(\w+)\s*=\s*""([^""]*)""", RegexOptions.Multiline);
 
         public static ModInfo Read(string jar)
@@ -92,9 +144,10 @@ namespace MineServer
                         m.Loader = "fabric";
                         m.Id = J.S(J.P(o, "id")) ?? "";
                         m.Name = J.S(J.P(o, "name")) ?? "";
-                        string env = J.S(J.P(o, "environment")) ?? "*";
-                        if (env == "client") { m.ClientOnly = true; m.Reason = "la mod dice di essere solo per il gioco (client)"; }
-                        else m.ServerOk = true;
+                        string env = J.S(J.P(o, "environment"));   // null = non dichiarato
+                        m.ServerCode = HasServerEntry(o);
+                        m.AddsContent = HasContent(z);
+                        SetEnv(m, env);
                         return m;
                     }
                     string quilt = ReadEntry(z, "quilt.mod.json");
@@ -104,11 +157,13 @@ namespace MineServer
                         m.Loader = "quilt";
                         m.Id = J.S(J.P(o, "quilt_loader", "id")) ?? "";
                         m.Name = J.S(J.P(o, "quilt_loader", "metadata", "name")) ?? "";
-                        string env = J.S(J.P(o, "minecraft", "environment")) ?? "*";
-                        if (env == "client") { m.ClientOnly = true; m.Reason = "la mod dice di essere solo per il gioco (client)"; }
-                        else m.ServerOk = true;
+                        string env = J.S(J.P(o, "minecraft", "environment"));
+                        m.ServerCode = HasServerEntry(J.P(o, "quilt_loader"));
+                        m.AddsContent = HasContent(z);
+                        SetEnv(m, env);
                         return m;
                     }
+                    m.AddsContent = HasContent(z);
                     string toml = ReadEntry(z, "META-INF/neoforge.mods.toml");
                     m.Loader = toml != null ? "neoforge" : "forge";
                     if (toml == null) toml = ReadEntry(z, "META-INF/mods.toml");
@@ -128,7 +183,8 @@ namespace MineServer
                         if (Regex.IsMatch(head, @"^\s*clientSideOnly\s*=\s*true", RegexOptions.Multiline))
                         {
                             m.ClientOnly = true;
-                            m.Reason = "la mod dice di essere solo per il gioco (clientSideOnly)";
+                            m.Sure = true;
+                            m.Reason = "la mod stessa dice di essere solo per il gioco (clientSideOnly)";
                         }
                     }
                 }
@@ -136,6 +192,18 @@ namespace MineServer
             catch { }
             if (string.IsNullOrEmpty(m.Name) && m.Id.Length > 0) m.Name = m.Id;
             return m;
+        }
+
+        static void SetEnv(ModInfo m, string env)
+        {
+            if (env == "client")
+            {
+                m.ClientOnly = true;
+                m.Sure = true;
+                m.Reason = "la mod stessa dice di essere solo per il gioco: il server non la carica nemmeno";
+            }
+            else if (env == "server") { m.ServerOnly = true; m.ServerOk = true; }
+            else if (env != null) m.ServerOk = true;   // "*" scritto apposta = client e server
         }
 
         public static string Sha1(string file)
@@ -168,7 +236,10 @@ namespace MineServer
                 string fn = Path.GetFileNameWithoutExtension(m.File).ToLowerInvariant();
                 bool known = id.Length > 0 ? KnownClient.Contains(id)
                                            : KnownClient.Any(k => fn.StartsWith(k + "-") || fn.StartsWith(k + "_") || fn == k);
-                if (known) { m.ClientOnly = true; m.Reason = "mod nota solo per il gioco (client)"; }
+                if (!known) continue;
+                if (m.AddsContent || m.ServerCode)
+                    m.Note = "è nell'elenco delle mod grafiche, ma " + (m.AddsContent ? "aggiunge ricette/blocchi/mondo" : "ha codice che gira sul server") + ": la lascio sul server";
+                else { m.ClientOnly = true; m.Reason = "mod nota solo per il gioco (elenco del programma)"; }
             }
             return list;
         }
@@ -193,6 +264,7 @@ namespace MineServer
             }
             var ids = projectOf.Values.Distinct().ToList();
             var side = new Dictionary<string, string>();
+            var cside = new Dictionary<string, string>();
             for (int i = 0; i < ids.Count; i += 80)
             {
                 var batch = ids.Skip(i).Take(80).ToList();
@@ -200,7 +272,9 @@ namespace MineServer
                 foreach (var p in J.A(Net.GetJson("https://api.modrinth.com/v2/projects?ids=" + Uri.EscapeDataString(q))) ?? new object[0])
                 {
                     string id = J.S(J.P(p, "id"));
-                    if (id != null) side[id] = J.S(J.P(p, "server_side")) ?? "";
+                    if (id == null) continue;
+                    side[id] = J.S(J.P(p, "server_side")) ?? "";
+                    cside[id] = J.S(J.P(p, "client_side")) ?? "";
                 }
             }
             int found = 0;
@@ -209,8 +283,22 @@ namespace MineServer
                 string pid, ss;
                 if (!projectOf.TryGetValue(m.Sha1, out pid) || !side.TryGetValue(pid, out ss)) continue;
                 found++;
-                if (ss == "unsupported") { m.ClientOnly = true; m.Reason = "Modrinth: non serve sul server"; }
-                else if (ss == "required" || ss == "optional") m.ServerOk = true;
+                string cs;
+                cside.TryGetValue(pid, out cs);
+                if (ss == "unsupported")
+                {
+                    // Modrinth lo scrive l'autore a mano e vale per tutte le versioni: se la mod stessa dice altro, vince la mod
+                    if (m.ServerOk && m.Loader != "forge" && m.Loader != "neoforge")
+                        m.Note = "Modrinth dice \"solo gioco\", ma la mod stessa dice che va anche sul server: la lascio";
+                    else if (m.AddsContent || m.ServerCode)
+                        m.Note = "Modrinth dice \"solo gioco\", ma la mod " + (m.AddsContent ? "aggiunge ricette/blocchi/mondo" : "ha codice che gira sul server") + ": la lascio sul server";
+                    else { m.ClientOnly = true; m.Reason = "Modrinth: non serve sul server"; }
+                }
+                else if (ss == "required" || ss == "optional")
+                {
+                    m.ServerOk = true;
+                    if (cs == "unsupported" && !m.AddsContent) m.ServerOnly = true;
+                }
             }
             if (log != null) log("Modrinth ha riconosciuto " + found + " mod su " + todo.Count + ".");
         }

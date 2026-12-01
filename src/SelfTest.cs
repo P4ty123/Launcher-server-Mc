@@ -98,6 +98,17 @@ namespace MineServer
             }
         }
 
+        static void MakeJarMulti(string path, params string[] nameContent)
+        {
+            if (File.Exists(path)) File.Delete(path);
+            using (var z = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+                for (int i = 0; i + 1 < nameContent.Length; i += 2)
+                {
+                    var e = z.CreateEntry(nameContent[i]);
+                    using (var sw = new StreamWriter(e.Open(), new UTF8Encoding(false))) sw.Write(nameContent[i + 1]);
+                }
+        }
+
         static Process Dummy()
         {
             var psi = new ProcessStartInfo("ping.exe", "-n 120 127.0.0.1");
@@ -570,6 +581,35 @@ namespace MineServer
                     var none = ModCheck.SuspectsFromCrash(new List<string> { "java.lang.OutOfMemoryError: Java heap space" }, d);
                     Log("         dal crash: " + string.Join(", ", sus));
                     return ok && sus.Count == 1 && sus[0] == "menuforge.jar" && none.Count == 0;
+                });
+
+                Check("Mod: solo client / solo server / entrambi senza sbagliare (fonti in disaccordo = resta sul server)", () =>
+                {
+                    string d = TempDir();
+                    string mods = Path.Combine(d, "mods");
+                    Directory.CreateDirectory(mods);
+                    // nell'elenco noto ma aggiunge ricette: NON va tolta
+                    MakeJarMulti(Path.Combine(mods, "neat-1.jar"), "META-INF/mods.toml", "modLoader=\"javafml\"\n[[mods]]\nmodId=\"neat\"\n",
+                                 "data/neat/recipes/barra.json", "{}");
+                    // nell'elenco noto, Fabric senza environment ma con avvio "main": NON va tolta
+                    MakeJar(Path.Combine(mods, "freecam-f.jar"), "fabric.mod.json", "{\"id\":\"freecam\",\"entrypoints\":{\"main\":[\"a.B\"]}}");
+                    // solo server dichiarato
+                    MakeJar(Path.Combine(mods, "backupserver.jar"), "fabric.mod.json", "{\"id\":\"backupserver\",\"environment\":\"server\"}");
+                    // aggiunge blocchi
+                    MakeJarMulti(Path.Combine(mods, "blocchi.jar"), "fabric.mod.json", "{\"id\":\"blocchi\",\"environment\":\"*\"}",
+                                 "assets/blocchi/blockstates/pietra.json", "{}");
+                    // dichiarata solo client: sicura
+                    MakeJar(Path.Combine(mods, "hud.jar"), "fabric.mod.json", "{\"id\":\"hud\",\"environment\":\"client\"}");
+                    // nell'elenco, nessun contenuto: probabile (non spuntata)
+                    MakeJar(Path.Combine(mods, "zoomify-2.jar"), "fabric.mod.json", "{\"id\":\"zoomify\",\"entrypoints\":{\"client\":[\"z.Z\"]}}");
+                    var all = ModCheck.Scan(mods, false, null).ToDictionary(m => m.File);
+                    foreach (var m in all.Values) Log("         " + m.File + ": " + m.Side + (m.Note.Length > 0 ? " — " + m.Note : ""));
+                    return !all["neat-1.jar"].ClientOnly && all["neat-1.jar"].Note.Length > 0 &&
+                           !all["freecam-f.jar"].ClientOnly && all["freecam-f.jar"].Note.Length > 0 &&
+                           all["backupserver.jar"].ServerOnly && !all["backupserver.jar"].ClientOnly &&
+                           all["blocchi.jar"].AddsContent && all["blocchi.jar"].Side == "server e gioco" &&
+                           all["hud.jar"].ClientOnly && all["hud.jar"].Sure &&
+                           all["zoomify-2.jar"].ClientOnly && !all["zoomify-2.jar"].Sure;
                 });
 
                 Check("Mod solo client: riconoscimento tramite Modrinth (mod vere)", () =>
