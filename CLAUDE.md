@@ -80,7 +80,8 @@ Rispondi in italiano, semplice e conciso.
   cartella dell'app CurseForge (minecraftinstance.json, copia mods/config/kubejs...), zip esportato (manifest.json: download
   da www.curseforge.com/api/v1/mods/{p}/files/{f}/download, i bloccati finiscono in mod-da-scaricare-a-mano.txt).
 - `ModCheck.cs` mod solo client: metadati (fabric/quilt environment=client, mods.toml clientSideOnly=true), Modrinth per
-  SHA-1 (server_side=unsupported), elenco `KnownClient`. Mai cancellate: spostate in mods-disattivate (si rimettono).
+  SHA-1 (server_side=unsupported), elenco `KnownClient`. Spuntate solo le `Sure` (dichiarate dalla mod); contenuti
+  (data/recipes, blockstates...) o entrypoint server = mai proposte (`Note`). Mai cancellate: spostate in mods-disattivate (si rimettono).
   `SuspectsFromCrash`: crash nei primi 10 min con classi client sul server -> propone di toglierle e riaccende.
 - `Optimizer.cs` "Ottimizza automaticamente" (scheda 3): profili leggero/bilanciato/qualita/modpack su server.properties e,
   per Paper, paper-world-defaults.yml/spigot.yml/bukkit.yml (`YamlSet` cambia solo chiavi esistenti). Copia degli originali
@@ -103,7 +104,7 @@ Per avviare un workflow da API: `gh api -X POST repos/P4ty123/Launcher-server-Mc
 Dopo ogni modifica: aspetta che `build.yml` sia verde prima di pubblicare una release.
 
 ## Stato
-- Release pubblicate: 1.0.0, 1.1.0 (scheda Amici con playit.gg), 1.2.0 (pausa automatica + piano energetico automatico), 1.2.1 (fix playit AgentVersionTooOld), 1.3.0 (scheda Personalizza), 1.3.1 (ritocchi Personalizza), 1.4.0 (più server), 1.4.1 (modalità notte, risparmio energia in pausa, via istruzioni router), 1.4.2 (Ferma pre-generazione = chunky cancel + confirm), 1.5.0 (NeoForge, importa modpack, mod solo client, spark, Ottimizza), 1.6.0 (interfaccia riordinata in 9 schede), 1.7.0 (porte di tutti i server, ipconfig, whitelist per server e copia, regione playit, piano energetico legato alla modalità dedicata), 1.7.1 (lettere magiche animate, scritta "In pausa" come exaroton), 1.7.2 (effetti solo sulla parte selezionata, pulsante Normale), 1.7.3 (argomenti di avvio personalizzati), 1.7.4 (mod solo client: spuntate solo se dichiarate dalla mod, contenuti/codice server = restano).
+- Release pubblicate: 1.0.0, 1.1.0 (scheda Amici con playit.gg), 1.2.0 (pausa automatica + piano energetico automatico), 1.2.1 (fix playit AgentVersionTooOld), 1.3.0 (scheda Personalizza), 1.3.1 (ritocchi Personalizza), 1.4.0 (più server), 1.4.1 (modalità notte, risparmio energia in pausa, via istruzioni router), 1.4.2 (Ferma pre-generazione = chunky cancel + confirm), 1.5.0 (NeoForge, importa modpack, mod solo client, spark, Ottimizza), 1.6.0 (interfaccia riordinata in 9 schede), 1.7.0 (porte di tutti i server, ipconfig, whitelist per server e copia, regione playit, piano energetico legato alla modalità dedicata), 1.7.1 (lettere magiche animate, scritta "In pausa" come exaroton), 1.7.2 (effetti solo sulla parte selezionata, pulsante Normale), 1.7.3 (argomenti di avvio personalizzati), 1.7.4 (mod solo client: spuntate solo se dichiarate dalla mod, contenuti/codice server = restano), 1.7.5 (Lithium Fabric/NeoForge, Canary Forge: `InstallTickOptimizer`, mai due insieme, proposta dopo import).
 - Da verificare dal vivo con l'utente: aggiornamento automatico 1.0.0 → 1.1.0, primo collegamento playit.gg.
 - Da verificare dal vivo: pausa automatica + risveglio (anche tramite playit.gg) e cambio piano energetico su ReviOS.
 - Da verificare dal vivo (1.4.0): migrazione del server dell'utente a servers/1.ini, secondo server acceso insieme, secondo tunnel playit.
