@@ -612,6 +612,26 @@ namespace MineServer
                            all["zoomify-2.jar"].ClientOnly && !all["zoomify-2.jar"].Sure;
                 });
 
+                Check("Lithium (Fabric/NeoForge) o Canary (Forge), mai due insieme", () =>
+                {
+                    bool ok = true;
+                    var cases = new[] { new[] { "Fabric", Installer.GetVersions("Fabric")[0], "lithium" },
+                                        new[] { "NeoForge", "1.21.1", "lithium" },
+                                        new[] { "Forge", "1.20.1", "canary" } };
+                    foreach (var c in cases)
+                    {
+                        string d = TempDir();
+                        var inst = new Installer();
+                        string got = inst.InstallTickOptimizer(c[0], c[1], d, null);
+                        var jars = Directory.Exists(Path.Combine(d, "mods")) ? Directory.GetFiles(Path.Combine(d, "mods"), "*.jar").Select(Path.GetFileName).ToList() : new List<string>();
+                        string again = new Installer().InstallTickOptimizer(c[0], c[1], d, null);
+                        int after = Directory.GetFiles(Path.Combine(d, "mods"), "*.jar").Length;
+                        Log("         " + c[0] + " " + c[1] + ": " + got + " -> " + string.Join(", ", jars) + "; di nuovo: " + again + " (" + after + " file)");
+                        ok = ok && got == c[2] && Installer.TickOptimizerIn(d) == c[2] && again == c[2] && after == jars.Count;
+                    }
+                    return ok;
+                });
+
                 Check("Mod solo client: riconoscimento tramite Modrinth (mod vere)", () =>
                 {
                     string d = TempDir();

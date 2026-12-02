@@ -54,11 +54,67 @@ namespace MineServer
 
         public static string[] Recommended(string type)
         {
-            if (type == "Fabric") return new[] { "fabric-api", "lithium", "ferrite-core", "krypton", "chunky" };
+            // Lithium/Canary (velocizzano il tick) li mette InstallTickOptimizer, che controlla se ce n'è già uno
+            if (type == "Fabric") return new[] { "fabric-api", "ferrite-core", "krypton", "chunky" };
             if (type == "Forge") return new[] { "ferrite-core", "modernfix", "chunky" };
             if (type == "NeoForge") return new[] { "ferrite-core", "modernfix", "chunky" };
             if (type == "Paper") return new[] { "chunky" };
             return new string[0];
+        }
+
+        // ---------------------------------------------------------------- Lithium / Canary
+
+        /// <summary>Mod che velocizzano il tick (mob, blocchi, fisica) senza cambiare il gioco: mai due insieme.</summary>
+        static readonly string[] TickIds = { "lithium", "canary", "radium", "roadrunner" };
+
+        /// <summary>Lithium per Fabric e NeoForge (NeoForge solo versioni recenti: altrimenti Canary), Canary per Forge.</summary>
+        public static string[] TickCandidates(string type)
+        {
+            if (type == "Fabric") return new[] { "lithium" };
+            if (type == "NeoForge") return new[] { "lithium", "canary" };
+            if (type == "Forge") return new[] { "canary" };
+            return new string[0];
+        }
+
+        public static string TickName(string type)
+        {
+            if (type == "Fabric") return "Lithium";
+            if (type == "NeoForge") return "Lithium (o Canary)";
+            if (type == "Forge") return "Canary (Lithium per Forge)";
+            return "";
+        }
+
+        /// <summary>Nome della mod di questo tipo già presente nella cartella mods, o null.</summary>
+        public static string TickOptimizerIn(string serverDir)
+        {
+            string mods = Path.Combine(serverDir, "mods");
+            if (!Directory.Exists(mods)) return null;
+            foreach (var f in Directory.GetFiles(mods, "*.jar"))
+            {
+                string fn = Path.GetFileName(f).ToLowerInvariant();
+                string id = "";
+                try { id = (ModCheck.Read(f, false).Id ?? "").ToLowerInvariant(); } catch { }
+                foreach (var t in TickIds)
+                    if (id == t || fn.StartsWith(t + "-") || fn.StartsWith(t + "_") || fn.StartsWith(t + "+"))
+                        return t;
+            }
+            return null;
+        }
+
+        /// <summary>Installa Lithium o Canary se non ce n'è già uno. Restituisce il nome installato (o già presente), null se nessuno.</summary>
+        public string InstallTickOptimizer(string type, string ver, string dir, HashSet<string> visited)
+        {
+            var cand = TickCandidates(type);
+            if (cand.Length == 0) return null;
+            string have = TickOptimizerIn(dir);
+            if (have != null) { Log("C'è già " + have + ": non aggiungo un'altra mod dello stesso tipo (insieme crasherebbero)."); return have; }
+            foreach (var slug in cand)
+            {
+                try { if (InstallFromModrinth(slug, type, ver, dir, visited)) return slug; }
+                catch (Exception ex) { Log("  " + slug + ": errore " + ex.Message); }
+            }
+            Log("Né Lithium né Canary esistono per " + type + " " + ver + ": il server funziona lo stesso.");
+            return null;
         }
 
         // ---------------------------------------------------------------- versioni
@@ -376,6 +432,7 @@ namespace MineServer
             {
                 Log("Installo le ottimizzazioni consigliate...");
                 var visited = new HashSet<string>();
+                InstallTickOptimizer(type, ver, dir, visited);
                 foreach (var slug in Recommended(type))
                 {
                     try { InstallFromModrinth(slug, type, ver, dir, visited); }

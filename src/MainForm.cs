@@ -410,7 +410,7 @@ namespace MineServer
             }
             else
             {
-                chkOptim.Text = "Installa le mod di ottimizzazione: " + string.Join(", ", Installer.Recommended(t));
+                chkOptim.Text = "Installa le mod di ottimizzazione: " + Installer.TickName(t) + ", " + string.Join(", ", Installer.Recommended(t));
                 chkOptim.Enabled = true;
             }
             chkGeyser.Enabled = t == "Paper" || t == "Fabric" || t == "NeoForge";
@@ -1123,6 +1123,11 @@ namespace MineServer
 
         void InstallMods(string[] ids, string what)
         {
+            InstallMods(ids, what, false);
+        }
+
+        void InstallMods(string[] ids, string what, bool tick)
+        {
             if (!ModsUsable()) return;
             if (server.IsRunning) Log("[Mod] Nota: le nuove mod/plugin funzioneranno dopo il riavvio del server.");
             string t = cfg.ServerType, v = cfg.McVersion, dir = cfg.ServerDir;
@@ -1133,6 +1138,7 @@ namespace MineServer
                 var lines = new List<string>();
                 inst.Log = s => { lock (lines) lines.Add(s); Log("[Mod] " + s); };
                 var visited = new HashSet<string>();
+                if (tick) inst.InstallTickOptimizer(t, v, dir, visited);
                 foreach (var id in ids)
                 {
                     try { inst.InstallFromModrinth(id, t, v, dir, visited); }
@@ -1156,11 +1162,39 @@ namespace MineServer
             InstallMods(new[] { h.Id }, h.Title);
         }
 
+        /// <summary>Dopo l'import di un modpack: se manca, propone Lithium (Fabric/NeoForge) o Canary (Forge).</summary>
+        void OfferTickOptimizer(AppConfig c)
+        {
+            if (Installer.TickCandidates(c.ServerType).Length == 0) return;
+            string have = null;
+            try { have = Installer.TickOptimizerIn(c.ServerDir); } catch { }
+            if (have != null) { AppendInstallLog("Il modpack ha già " + have + " (velocizza il server): bene così."); return; }
+            if (!Ask("Il modpack non ha " + Installer.TickName(c.ServerType) + ", una mod che rende il server più veloce senza cambiare il gioco.\n" +
+                     "Va messa solo sul server: i tuoi amici non devono installarla.\n\n" +
+                     "La aggiungo? (Se il server poi crasha all'avvio, toglila dalla scheda 4. Mod/Plugin.)")) return;
+            string t = c.ServerType, v = c.McVersion, dir = c.ServerDir;
+            SetBusy(true, "Aggiungo " + Installer.TickName(t) + "...");
+            Task.Run(() =>
+            {
+                var inst = new Installer();
+                inst.Log = s => UI(() => AppendInstallLog(s));
+                string got = null;
+                try { got = inst.InstallTickOptimizer(t, v, dir, null); }
+                catch (Exception ex) { inst.Log("Errore: " + ex.Message); }
+                UI(() =>
+                {
+                    SetBusy(false, got != null ? "Fatto!" : "Non disponibile");
+                    RefreshMods();
+                    if (got == null) Msg("Lithium e Canary non esistono per " + t + " " + v + ". Il server funziona lo stesso.");
+                });
+            });
+        }
+
         void InstallRecommended()
         {
             var rec = Installer.Recommended(cfg.ServerType);
             if (rec.Length == 0) return;
-            InstallMods(rec, "pacchetto ottimizzazione");
+            InstallMods(rec, "pacchetto ottimizzazione", Installer.TickCandidates(cfg.ServerType).Length > 0);
         }
 
         void RemoveMod()
@@ -2875,6 +2909,7 @@ namespace MineServer
                     RefreshServerList();
                     SyncCombo();
                     Msg(sb.ToString());
+                    OfferTickOptimizer(c);
                 });
             });
         }
