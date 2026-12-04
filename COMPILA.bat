@@ -16,7 +16,7 @@ echo Compilo MineServerManager.exe ...
 "%FW%\csc.exe" /nologo /codepage:65001 /target:winexe /platform:anycpu /optimize+ /warn:0 ^
   /win32icon:app.ico ^
   /out:MineServerManager.exe ^
-  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
+  /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Management.dll ^
   /r:"%FW%\System.Web.Extensions.dll" /r:"%FW%\System.IO.Compression.dll" /r:"%FW%\System.IO.Compression.FileSystem.dll" ^
   src\*.cs
 

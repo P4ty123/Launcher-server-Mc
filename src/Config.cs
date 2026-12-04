@@ -247,6 +247,7 @@ namespace MineServer
         public string PowerSaverGuid = "";
         public string PowerOriginalGuid = "";   // piano che c'era prima, rimesso alla chiusura
         public bool StaggerStart = true;        // all'accensione del PC: un server alla volta
+        public bool TempAlert = true;           // avviso se il processore supera 90 °C
         public bool SaverWhenPaused = true;     // "Risparmio di energia" anche quando i server sono solo in pausa
         public string ThemeMode = "auto";       // modalità notte: auto (come Windows), light, dark
         public string PlayitRegion = "global";  // regione dei tunnel playit (diversa da global = solo Premium)
@@ -279,6 +280,7 @@ namespace MineServer
             g.PowerOriginalGuid = Ini.S(d, "PowerOriginalGuid", g.PowerOriginalGuid);
             g.StaggerStart = Ini.B(d, "StaggerStart", g.StaggerStart);
             g.SaverWhenPaused = Ini.B(d, "SaverWhenPaused", g.SaverWhenPaused);
+            g.TempAlert = Ini.B(d, "TempAlert", g.TempAlert);
             g.ThemeMode = Ini.S(d, "ThemeMode", g.ThemeMode);
             g.PlayitRegion = Ini.S(d, "PlayitRegion", g.PlayitRegion);
             if (Array.IndexOf(PlayitAgent.RegionKeys, g.PlayitRegion) < 0) g.PlayitRegion = "global";
@@ -353,6 +355,7 @@ namespace MineServer
                 sb.AppendLine("PowerOriginalGuid=" + PowerOriginalGuid);
                 sb.AppendLine("StaggerStart=" + StaggerStart);
                 sb.AppendLine("SaverWhenPaused=" + SaverWhenPaused);
+                sb.AppendLine("TempAlert=" + TempAlert);
                 sb.AppendLine("ThemeMode=" + ThemeMode);
                 sb.AppendLine("PlayitRegion=" + PlayitRegion);
                 Ini.Write(FilePath, sb);

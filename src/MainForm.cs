@@ -46,7 +46,9 @@ namespace MineServer
         string lastDefaultDir = "";
 
         // Console
-        Label lblState, lblStats;
+        Label lblState, lblStats, lblTemp, lblTempSrc;
+        CheckBox chkTempAlert;
+        DateTime tempAlertAt = DateTime.MinValue;
         Button btnStart, btnStop, btnRestart;
         TextBox txtLog, txtCmd;
         CheckBox chkAutoRestart;
@@ -801,9 +803,36 @@ namespace MineServer
                     lblStats.Text += "    Vuoto da " + (int)(DateTime.Now - cur.EmptySince).TotalMinutes + " min";
             }
             else lblStats.Text = cur.Sleeping ? "Si riaccende da solo appena un giocatore prova a entrare." : "";
+            UpdateTemp();
             if (lblPrioNow != null)
                 lblPrioNow.Text = server.IsRunning ? "Priorità attuale: " + PriorityManager.CurrentClassName(server.Pid) : "(server spento)";
             UpdateState();
+        }
+
+        /// <summary>Temperatura del processore: scheda 8, Console e avviso sopra i 90 °C.</summary>
+        void UpdateTemp()
+        {
+            string src; bool precise;
+            double t = CpuTemp.Latest(out src, out precise);
+            bool has = !double.IsNaN(t);
+            Color col = !has ? Color.DimGray : t >= 90 ? Color.Firebrick : t >= 80 ? Color.DarkOrange : Color.ForestGreen;
+            if (lblTemp != null)
+            {
+                lblTemp.Text = has ? t.ToString("0") + " °C" : "—";
+                lblTemp.ForeColor = Theme.Dark ? Theme.Readable(col) : col;
+                lblTempSrc.Text = has
+                    ? "Da: " + src + (t >= 90 ? "\nTroppo calda: controlla ventola e polvere." : t >= 80 ? "\nCalda, ma ancora nella norma sotto sforzo." : "")
+                    : "Windows non dà la temperatura su questo PC: apri LibreHardwareMonitor (qui sotto).";
+            }
+            if (has && lblStats.Text.Length > 0 && server.IsRunning)
+                lblStats.Text += "    CPU: " + t.ToString("0") + " °C";
+            if (has && t >= 90 && gcfg.TempAlert && (DateTime.Now - tempAlertAt).TotalMinutes >= 30)
+            {
+                tempAlertAt = DateTime.Now;
+                foreach (var s in slots.Where(x => x.IsRunning)) s.Add("[Manager] Attenzione: il processore è a " + t.ToString("0") + " °C.");
+                if (tray != null) tray.ShowBalloonTip(6000, "MineServer Manager", "Il processore è a " + t.ToString("0") +
+                    " °C: è molto caldo. Controlla la ventola e che il PC non sia chiuso o coperto.", ToolTipIcon.Warning);
+            }
         }
 
         void FlushLog()
@@ -3466,6 +3495,23 @@ namespace MineServer
             };
             chkTrim.CheckedChanged += (s, e) => { gcfg.BoostTrim = chkTrim.Checked; gcfg.Save(); };
 
+            var gH = new GroupBox();
+            gH.Text = "Temperatura del processore";
+            Put(p, gH, 12, 462, 440, 160);
+            lblTemp = Lbl(gH, "…", 15, 22);
+            lblTemp.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
+            lblTempSrc = W(gH, "", 110, 24);
+            lblTempSrc.ForeColor = Color.DimGray;
+            chkTempAlert = Chk(gH, "Avvisami se supera 90 °C", 15, 66, gcfg.TempAlert);
+            chkTempAlert.CheckedChanged += (s, e) => { gcfg.TempAlert = chkTempAlert.Checked; gcfg.Save(); };
+            var lt = W(gH, "Per la temperatura precisa (Intel e AMD) apri LibreHardwareMonitor e lascialo acceso: il programma la legge da lì.", 15, 92);
+            lt.ForeColor = Color.DimGray;
+            var lnkLhm = new LinkLabel();
+            lnkLhm.Text = "Scarica LibreHardwareMonitor (gratis)";
+            lnkLhm.AutoSize = true;
+            lnkLhm.LinkClicked += (s, e) => { try { Process.Start(CpuTemp.LhmUrl); } catch { } };
+            Put(gH, lnkLhm, 15, 132, 0, 0);
+
             // ---------------- colonna destra: energia, Windows, avvio, programma
             var gD = new GroupBox();
             gD.Text = "Energia";
@@ -3537,7 +3583,7 @@ namespace MineServer
             Put(gG, lnk, 330, 88, 0, 0);
 
             UpdatePowerControls();
-            var left = new[] { gA, gB, gC };
+            var left = new[] { gA, gB, gC, gH };
             var right = new[] { gD, gE, gF, gG };
             RegisterLayout(p, () =>
             {

@@ -612,6 +612,23 @@ namespace MineServer
                            all["zoomify-2.jar"].ClientOnly && !all["zoomify-2.jar"].Sure;
                 });
 
+                Check("Temperatura CPU: AMD Tctl/Tdie, Intel Package, dati di LibreHardwareMonitor, lettura reale", () =>
+                {
+                    string amd = "{\"Text\":\"PC\",\"Children\":[{\"Text\":\"AMD Ryzen 5 5600H\",\"Children\":[{\"Text\":\"Temperatures\",\"Children\":[" +
+                                 "{\"Text\":\"Core (Tctl/Tdie)\",\"Value\":\"63,5 °C\",\"SensorId\":\"/amdcpu/0/temperature/2\"}," +
+                                 "{\"Text\":\"CCD1 (Tdie)\",\"Value\":\"71,0 °C\",\"SensorId\":\"/amdcpu/0/temperature/3\"}]}]}," +
+                                 "{\"Text\":\"SSD\",\"Children\":[{\"Text\":\"Temperature\",\"Value\":\"40 °C\",\"SensorId\":\"/nvme/0/temperature/0\"}]}]}";
+                    string intel = "{\"Children\":[{\"Text\":\"Intel N95\",\"Children\":[" +
+                                   "{\"Text\":\"CPU Core #1\",\"Value\":\"55.0 °C\",\"SensorId\":\"/intelcpu/0/temperature/0\"}," +
+                                   "{\"Text\":\"CPU Package\",\"Value\":\"58.0 °C\",\"SensorId\":\"/intelcpu/0/temperature/4\"}," +
+                                   "{\"Text\":\"Core #1 Distance to TjMax\",\"Value\":\"50.0 °C\",\"SensorId\":\"/intelcpu/0/temperature/5\"}]}]}";
+                    double a = CpuTemp.FromMonitorJson(amd), i = CpuTemp.FromMonitorJson(intel);
+                    string src; bool pr;
+                    double real = CpuTemp.ReadNow(out src, out pr);
+                    Log("         AMD: " + a + "  Intel: " + i + "  questo PC: " + (double.IsNaN(real) ? "nessun sensore" : real.ToString("0.0") + " °C da " + src));
+                    return a == 63.5 && i == 58.0;
+                });
+
                 Check("Lithium (Fabric/NeoForge) o Canary (Forge), mai due insieme", () =>
                 {
                     bool ok = true;
