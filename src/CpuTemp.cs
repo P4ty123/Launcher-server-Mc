@@ -30,8 +30,12 @@ namespace MineServer
         static Thread worker;
 
         /// <summary>Ultima lettura (NaN = nessun sensore). Avvia la lettura in sottofondo (ogni 5 secondi).</summary>
+        /// <summary>Solo per gli screenshot su GitHub (il PC virtuale non ha sensori).</summary>
+        public static double DemoValue = double.NaN;
+
         public static double Latest(out string source, out bool precise)
         {
+            if (!double.IsNaN(DemoValue)) { source = "esempio"; precise = true; return DemoValue; }
             Start();
             lock (sync)
             {

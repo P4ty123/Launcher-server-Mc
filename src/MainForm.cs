@@ -46,8 +46,7 @@ namespace MineServer
         string lastDefaultDir = "";
 
         // Console
-        Label lblState, lblStats, lblTemp, lblTempSrc;
-        CheckBox chkTempAlert;
+        Label lblState, lblStats;
         DateTime tempAlertAt = DateTime.MinValue;
         Button btnStart, btnStop, btnRestart;
         TextBox txtLog, txtCmd;
@@ -795,37 +794,44 @@ namespace MineServer
                 string upS = up.TotalHours >= 1
                     ? ((int)up.TotalHours) + "h " + up.Minutes + "m"
                     : up.Minutes + "m " + up.Seconds + "s";
-                lblStats.Text = "RAM usata: " + ram + " MB    CPU: " + cpu.ToString("0") + "%    Acceso da: " + upS +
+                lblStats.Text = "RAM usata: " + ram + " MB    CPU: " + cpu.ToString("0") + "%" + TempText() + "    Acceso da: " + upS +
                                 "    Priorità: " + PriorityManager.CurrentClassName(server.Pid);
                 if (lblState.Text.Contains("in corso") && (DateTime.Now - server.StartedAt).TotalSeconds > 5 && !server.StopRequested)
                     lblState.Text = "● Acceso";
                 if (cfg.IdleSleep && cur.EmptySince != DateTime.MinValue)
                     lblStats.Text += "    Vuoto da " + (int)(DateTime.Now - cur.EmptySince).TotalMinutes + " min";
             }
-            else lblStats.Text = cur.Sleeping ? "Si riaccende da solo appena un giocatore prova a entrare." : "";
+            else
+            {
+                lblStats.Text = cur.Sleeping ? "Si riaccende da solo appena un giocatore prova a entrare." : "";
+                string tt = TempText();
+                if (tt.Length > 0) lblStats.Text = (lblStats.Text.Length > 0 ? lblStats.Text + "    " : "") + "Processore: " + tt.Substring(3);
+            }
             UpdateTemp();
             if (lblPrioNow != null)
                 lblPrioNow.Text = server.IsRunning ? "Priorità attuale: " + PriorityManager.CurrentClassName(server.Pid) : "(server spento)";
             UpdateState();
         }
 
-        /// <summary>Temperatura del processore: scheda 8, Console e avviso sopra i 90 °C.</summary>
+        /// <summary>"  ·  63 °C" accanto all'uso della CPU nella Console; vuoto se il PC non ha un sensore leggibile.</summary>
+        string TempText()
+        {
+            string src; bool precise;
+            double t = CpuTemp.Latest(out src, out precise);
+            if (double.IsNaN(t)) return "";
+            return " · " + t.ToString("0") + " °C" + (t >= 90 ? " (troppo calda!)" : "");
+        }
+
+        /// <summary>Spiegazione al passaggio del mouse e avviso sopra i 90 °C (al massimo ogni 30 minuti).</summary>
         void UpdateTemp()
         {
             string src; bool precise;
             double t = CpuTemp.Latest(out src, out precise);
             bool has = !double.IsNaN(t);
-            Color col = !has ? Color.DimGray : t >= 90 ? Color.Firebrick : t >= 80 ? Color.DarkOrange : Color.ForestGreen;
-            if (lblTemp != null)
-            {
-                lblTemp.Text = has ? t.ToString("0") + " °C" : "—";
-                lblTemp.ForeColor = Theme.Dark ? Theme.Readable(col) : col;
-                lblTempSrc.Text = has
-                    ? "Da: " + src + (t >= 90 ? "\nTroppo calda: controlla ventola e polvere." : t >= 80 ? "\nCalda, ma ancora nella norma sotto sforzo." : "")
-                    : "Windows non dà la temperatura su questo PC: apri LibreHardwareMonitor (qui sotto).";
-            }
-            if (has && lblStats.Text.Length > 0 && server.IsRunning)
-                lblStats.Text += "    CPU: " + t.ToString("0") + " °C";
+            string tip = has
+                ? "Temperatura del processore da: " + src + "." + (precise ? "" : "\nPer il valore preciso apri LibreHardwareMonitor e lascialo acceso.")
+                : "Windows non dà la temperatura del processore su questo PC.\nApri LibreHardwareMonitor (gratis) e lascialo acceso: il programma la legge da lì.";
+            if (themeTip.GetToolTip(lblStats) != tip) themeTip.SetToolTip(lblStats, tip);
             if (has && t >= 90 && gcfg.TempAlert && (DateTime.Now - tempAlertAt).TotalMinutes >= 30)
             {
                 tempAlertAt = DateTime.Now;
@@ -1413,6 +1419,7 @@ namespace MineServer
         public void ScreenshotTour(string outDir)
         {
             Directory.CreateDirectory(outDir);
+            CpuTemp.DemoValue = 61;   // il PC virtuale di GitHub non ha sensori: valore d'esempio
             // un secondo server (solo negli screenshot su GitHub) per far vedere elenco e porte con più server
             if (slots.Count == 1)
             {
@@ -3495,22 +3502,6 @@ namespace MineServer
             };
             chkTrim.CheckedChanged += (s, e) => { gcfg.BoostTrim = chkTrim.Checked; gcfg.Save(); };
 
-            var gH = new GroupBox();
-            gH.Text = "Temperatura del processore";
-            Put(p, gH, 12, 462, 440, 160);
-            lblTemp = Lbl(gH, "…", 15, 22);
-            lblTemp.Font = new Font("Segoe UI", 16F, FontStyle.Bold);
-            lblTempSrc = W(gH, "", 110, 24);
-            lblTempSrc.ForeColor = Color.DimGray;
-            chkTempAlert = Chk(gH, "Avvisami se supera 90 °C", 15, 66, gcfg.TempAlert);
-            chkTempAlert.CheckedChanged += (s, e) => { gcfg.TempAlert = chkTempAlert.Checked; gcfg.Save(); };
-            var lt = W(gH, "Per la temperatura precisa (Intel e AMD) apri LibreHardwareMonitor e lascialo acceso: il programma la legge da lì.", 15, 92);
-            lt.ForeColor = Color.DimGray;
-            var lnkLhm = new LinkLabel();
-            lnkLhm.Text = "Scarica LibreHardwareMonitor (gratis)";
-            lnkLhm.AutoSize = true;
-            lnkLhm.LinkClicked += (s, e) => { try { Process.Start(CpuTemp.LhmUrl); } catch { } };
-            Put(gH, lnkLhm, 15, 132, 0, 0);
 
             // ---------------- colonna destra: energia, Windows, avvio, programma
             var gD = new GroupBox();
@@ -3583,7 +3574,7 @@ namespace MineServer
             Put(gG, lnk, 330, 88, 0, 0);
 
             UpdatePowerControls();
-            var left = new[] { gA, gB, gC, gH };
+            var left = new[] { gA, gB, gC };
             var right = new[] { gD, gE, gF, gG };
             RegisterLayout(p, () =>
             {
