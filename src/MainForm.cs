@@ -149,6 +149,14 @@ namespace MineServer
             { "max-tick-time", "-1 = il server non si chiude da solo se va in lag forte" }
         };
 
+        /// <summary>Valori predefiniti di Minecraft per le righe da mostrare anche se server.properties non le ha ancora.</summary>
+        static readonly Dictionary<string, string> PropDefaults = new Dictionary<string, string>
+        {
+            { "difficulty", "easy" }, { "gamemode", "survival" }, { "pvp", "true" }, { "online-mode", "true" },
+            { "white-list", "false" }, { "spawn-protection", "16" }, { "level-name", "world" }, { "level-seed", "" },
+            { "hardcore", "false" }, { "enable-command-block", "false" }
+        };
+
         public MainForm(bool autostart, bool startServer)
         {
             autostartMode = autostart;
@@ -975,6 +983,9 @@ namespace MineServer
             var props = Props.Read(cfg.ServerDir);
             var dict = new Dictionary<string, string>();
             foreach (var kv in props) dict[kv.Key] = kv.Value;
+            // un server mai avviato ha un server.properties corto: mostro lo stesso le righe importanti col valore predefinito
+            if (!dict.ContainsKey("server-port")) dict["server-port"] = ServerTools.JavaPort(cfg).ToString();
+            foreach (var kv in PropDefaults) if (!dict.ContainsKey(kv.Key)) dict[kv.Key] = kv.Value;
             foreach (var key in PropHelp.Keys)
             {
                 if (!dict.ContainsKey(key)) continue;
