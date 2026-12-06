@@ -1918,9 +1918,8 @@ namespace MineServer
 
         // ------------------------------------------------------------ pausa automatica
 
-        /// <summary>Ogni minuto: chiede al server quanti giocatori ci sono; se è vuoto da troppo, lo mette in pausa.</summary>
         /// <summary>
-        /// Ogni minuto, per ogni server acceso: legge quanti giocatori ci sono (per la scheda 0)
+        /// Ogni 30 secondi, per ogni server acceso: legge quanti giocatori ci sono (per la scheda 0)
         /// e, se la pausa automatica è attiva e il server è vuoto da troppo, lo mette in pausa.
         /// </summary>
         void CheckIdle(ServerSlot s)
@@ -1941,8 +1940,10 @@ namespace MineServer
                     if ((DateTime.Now - s.Proc.StartedAt).TotalMinutes < 3) return;
                     if ((DateTime.Now - s.LastChunky).TotalMinutes < 5) { s.EmptySince = DateTime.MinValue; return; }   // pre-generazione
                     if (n > 0) { s.EmptySince = DateTime.MinValue; return; }
-                    if (s.EmptySince == DateTime.MinValue) { s.EmptySince = DateTime.Now; return; }
-                    if ((DateTime.Now - s.EmptySince).TotalMinutes >= s.Cfg.IdleMinutes) GoToSleep(s);
+                    // il conto parte da quando è uscito l'ultimo giocatore (riga "left the game"), non dal controllo dopo
+                    if (s.EmptySince == DateTime.MinValue)
+                        s.EmptySince = s.LastLeave > s.Proc.StartedAt && s.LastLeave < DateTime.Now ? s.LastLeave : DateTime.Now;
+                    if ((DateTime.Now - s.EmptySince).TotalSeconds >= s.Cfg.IdleMinutes * 60 - 10) GoToSleep(s);
                 });
             });
         }
@@ -2153,7 +2154,7 @@ namespace MineServer
                     string clean = Ansi.Replace(line, "");
                     var m = JoinRx.Match(clean);
                     if (m.Success) OnPlayerEvent(sl, m.Groups[1].Value, true);
-                    else if ((m = LeftRx.Match(clean)).Success) OnPlayerEvent(sl, m.Groups[1].Value, false);
+                    else if ((m = LeftRx.Match(clean)).Success) { sl.LastLeave = DateTime.Now; OnPlayerEvent(sl, m.Groups[1].Value, false); }
                 }
             };
             sl.Proc.StateChanged += () => UI(() =>
@@ -4381,7 +4382,7 @@ namespace MineServer
             if (tickCount % 4 != 0) return;
             UpdateStats();
             if (gcfg.BoostEnabled && tickCount % 120 == 0) RunBoostPass(false);
-            if (tickCount % 240 == 0) foreach (var sl in slots.ToList()) CheckIdle(sl);
+            if (tickCount % 120 == 0) foreach (var sl in slots.ToList()) CheckIdle(sl);   // ogni 30 secondi
             if (tickCount % 480 == 0) CheckPowerPlan();
             ProcessStartQueue();
             string hm = DateTime.Now.ToString("HH:mm");

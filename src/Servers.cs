@@ -20,6 +20,7 @@ namespace MineServer
         public volatile bool GreetStart;
         public volatile bool BackupRunning;
         public DateTime EmptySince = DateTime.MinValue;
+        public DateTime LastLeave = DateTime.MinValue;   // quando è uscito l'ultimo giocatore (dal log): la pausa conta da lì
         public DateTime LastChunky = DateTime.MinValue;
         public int LastPlayers = -1;                // ultimo conteggio letto (-1 = sconosciuto)
 
