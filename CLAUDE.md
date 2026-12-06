@@ -91,6 +91,8 @@ Rispondi in italiano, semplice e conciso.
 - `CpuTemp.cs` temperatura CPU (thread ogni 5 s): LibreHardwareMonitor/OpenHardwareMonitor via WMI (root\\LibreHardwareMonitor)
   o web 8085 data.json (AMD Tctl/Tdie, Intel Package), altrimenti ACPI Thermal Zone (indicativo). Mostrata in Console
   (`TempText` in lblStats), avviso >= 90 °C (`TempAlert`). Serve /r:System.Management.dll in COMPILA.bat.
+- `World.cs` "Importa mondo..." (scheda 1): `WorldImport` (level.dat letto con il lettore NBT minimo `Nbt`, versione del mondo
+  più nuova del server = rifiuto), copia in <server>/<level-name>, mondo precedente rinominato -vecchio-<data>, Paper copia _nether/_the_end.
 - `Updater.cs` aggiornamenti da GitHub Releases (verifica SHA-256 da `digest`, scambio dell'exe, fallback all'installer,
   fallback senza API se 403/429).
 - `SelfTest.cs` `--selftest out.txt` (rapidi), `--selftest-e2e Tipo out.txt [versione|linea]` (prova completa),
@@ -101,13 +103,13 @@ Rispondi in italiano, semplice e conciso.
 - `build.yml`: a ogni push compila, test rapidi, installer di prova, prova completa dei 5 tipi (ultima versione; Fabric
   prova anche l'import di un .mrpack vero, Paper anche spark e Ottimizza).
 - `compatibilita.yml`: ogni versione Fabric/Forge 1.18–1.21.x e NeoForge 1.20/1.21 (manuale + ogni lunedì).
-- `release.yml`: manuale con input `versione` e `novita` → compila, testa, Inno Setup, pubblica la release.
+- `release.yml`: manuale con input `versione` e `novita` (e `test` true/false: l'utente può chiedere di pubblicare senza test) → compila, testa, Inno Setup, pubblica la release.
 - `screenshots.yml`: salva gli screenshot in `docs/anteprima/`.
 Per avviare un workflow da API: `gh api -X POST repos/P4ty123/Launcher-server-Mc/actions/workflows/<file>/dispatches -f ref=main`.
 Dopo ogni modifica: aspetta che `build.yml` sia verde prima di pubblicare una release.
 
 ## Stato
-- Release pubblicate: 1.0.0, 1.1.0 (scheda Amici con playit.gg), 1.2.0 (pausa automatica + piano energetico automatico), 1.2.1 (fix playit AgentVersionTooOld), 1.3.0 (scheda Personalizza), 1.3.1 (ritocchi Personalizza), 1.4.0 (più server), 1.4.1 (modalità notte, risparmio energia in pausa, via istruzioni router), 1.4.2 (Ferma pre-generazione = chunky cancel + confirm), 1.5.0 (NeoForge, importa modpack, mod solo client, spark, Ottimizza), 1.6.0 (interfaccia riordinata in 9 schede), 1.7.0 (porte di tutti i server, ipconfig, whitelist per server e copia, regione playit, piano energetico legato alla modalità dedicata), 1.7.1 (lettere magiche animate, scritta "In pausa" come exaroton), 1.7.2 (effetti solo sulla parte selezionata, pulsante Normale), 1.7.3 (argomenti di avvio personalizzati), 1.7.4 (mod solo client: spuntate solo se dichiarate dalla mod, contenuti/codice server = restano), 1.7.5 (Lithium Fabric/NeoForge, Canary Forge: `InstallTickOptimizer`, mai due insieme, proposta dopo import), 1.7.6 (temperatura CPU nella Console: `CpuTemp`).
+- Release pubblicate: 1.0.0, 1.1.0 (scheda Amici con playit.gg), 1.2.0 (pausa automatica + piano energetico automatico), 1.2.1 (fix playit AgentVersionTooOld), 1.3.0 (scheda Personalizza), 1.3.1 (ritocchi Personalizza), 1.4.0 (più server), 1.4.1 (modalità notte, risparmio energia in pausa, via istruzioni router), 1.4.2 (Ferma pre-generazione = chunky cancel + confirm), 1.5.0 (NeoForge, importa modpack, mod solo client, spark, Ottimizza), 1.6.0 (interfaccia riordinata in 9 schede), 1.7.0 (porte di tutti i server, ipconfig, whitelist per server e copia, regione playit, piano energetico legato alla modalità dedicata), 1.7.1 (lettere magiche animate, scritta "In pausa" come exaroton), 1.7.2 (effetti solo sulla parte selezionata, pulsante Normale), 1.7.3 (argomenti di avvio personalizzati), 1.7.4 (mod solo client: spuntate solo se dichiarate dalla mod, contenuti/codice server = restano), 1.7.5 (Lithium Fabric/NeoForge, Canary Forge: `InstallTickOptimizer`, mai due insieme, proposta dopo import), 1.7.6 (temperatura CPU nella Console: `CpuTemp`), 1.7.7 (Importa mondo, pubblicata senza test su richiesta).
 - Da verificare dal vivo con l'utente: aggiornamento automatico 1.0.0 → 1.1.0, primo collegamento playit.gg.
 - Da verificare dal vivo: pausa automatica + risveglio (anche tramite playit.gg) e cambio piano energetico su ReviOS.
 - Da verificare dal vivo (1.4.0): migrazione del server dell'utente a servers/1.ini, secondo server acceso insieme, secondo tunnel playit.
