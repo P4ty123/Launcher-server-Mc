@@ -910,6 +910,11 @@ namespace MineServer
                         if (ok) ok = PowerPlan.SetActive(saver) && PowerPlan.Active() == saver;
                         // la seconda volta deve riusare gli stessi piani, senza crearne altri
                         ok = ok && PowerPlan.EnsurePerformance(c, lg) == perf;
+                        // disco e PCIe sempre attivi nei piani usati dal programma
+                        long aspm = PowerPlan.AcValue(perf, "SUB_PCIEXPRESS", "ASPM"), disk = PowerPlan.AcValue(saver, "SUB_DISK", "DISKIDLE");
+                        long nvme = PowerPlan.AcValue(perf, "SUB_DISK", PowerPlan.NvmeIdle);
+                        Log("         PCIe ASPM: " + aspm + "   spegnimento disco: " + disk + "   riposo NVMe: " + nvme + "  (0 = sempre attivo, -1 = voce assente)");
+                        ok = ok && aspm == 0 && disk == 0 && nvme <= 0;
                         return ok;
                     }
                     finally

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
@@ -145,7 +146,34 @@ namespace MineServer
         {
             Run("/setacvalueindex " + guid + " SUB_SLEEP STANDBYIDLE 0");
             Run("/setacvalueindex " + guid + " SUB_SLEEP HIBERNATEIDLE 0");
+            DiskSafe(guid);
+        }
+
+        public const string NvmeIdle = "d639518a-e56d-4345-8af2-b9f32fb26109";   // "Timeout inattività NVMe primario"
+        static readonly HashSet<string> safeDone = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Disco e collegamento PCIe sempre attivi (con il PC alla corrente). Su alcuni mini PC il disco NVMe in
+        /// risparmio energetico non si risveglia in tempo e Windows va in schermata blu "Critical Process Died".</summary>
+        public static void DiskSafe(string guid)
+        {
+            if (string.IsNullOrEmpty(guid)) return;
+            Run("/setacvalueindex " + guid + " SUB_PCIEXPRESS ASPM 0");
             Run("/setacvalueindex " + guid + " SUB_DISK DISKIDLE 0");
+            Run("/setacvalueindex " + guid + " SUB_DISK " + NvmeIdle + " 0");
+            lock (safeDone) safeDone.Add(guid);
+        }
+
+        public static bool IsDiskSafeDone(string guid)
+        {
+            lock (safeDone) return safeDone.Contains(guid ?? "");
+        }
+
+        /// <summary>Valore "alla corrente" di un'impostazione del piano (-1 se non si legge).</summary>
+        public static long AcValue(string guid, string sub, string setting)
+        {
+            var ms = Regex.Matches(Run("/query " + guid + " " + sub + " " + setting), @"0x([0-9a-fA-F]{8})");
+            if (ms.Count < 2) return -1;
+            return Convert.ToInt64(ms[ms.Count - 2].Groups[1].Value, 16);   // penultimo = corrente (CA), ultimo = batteria (CC)
         }
 
         public static bool SetActive(string guid)
@@ -154,6 +182,9 @@ namespace MineServer
             lock (Gate)
             {
                 int code;
+                bool done;
+                lock (safeDone) done = safeDone.Contains(guid);
+                if (!done) DiskSafe(guid);   // anche sui piani che non ha creato il programma (es. quello di prima)
                 Run("/setactive " + guid, out code);
                 return code == 0;
             }

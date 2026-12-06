@@ -4190,6 +4190,16 @@ namespace MineServer
         /// <summary>Chiamato a ogni avvio del server (anche dopo crash o riavvio programmato).</summary>
         void OnServerStarted(ServerSlot sl, int pid)
         {
+            // disco e PCIe sempre attivi nel piano in uso mentre il server gira (una volta per sessione e piano)
+            Task.Run(() =>
+            {
+                try
+                {
+                    string g = PowerPlan.Active();
+                    if (g != null && !PowerPlan.IsDiskSafeDone(g)) { PowerPlan.DiskSafe(g); PowerPlan.SetActive(g); }
+                }
+                catch { }
+            });
             // sicurezza: se il server riparte (es. riavvio automatico) mentre è segnato "in pausa", la pausa lascia la porta
             if (sl.Sleeping)
                 UI(() =>

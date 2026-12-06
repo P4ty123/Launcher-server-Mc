@@ -146,6 +146,13 @@ namespace MineServer
                 sb.AppendLine("powercfg -change -disk-timeout-ac 0");
                 sb.AppendLine("powercfg -change -monitor-timeout-ac 10");
                 sb.AppendLine("powercfg -h off");
+                // disco e PCIe sempre attivi su TUTTI i piani (NVMe in risparmio = schermata blu su alcuni mini PC)
+                sb.AppendLine("for /f \"tokens=2 delims=:(\" %%G in ('powercfg /list ^| findstr GUID') do (");
+                sb.AppendLine("  powercfg -setacvalueindex %%G SUB_PCIEXPRESS ASPM 0");
+                sb.AppendLine("  powercfg -setacvalueindex %%G SUB_DISK DISKIDLE 0");
+                sb.AppendLine("  powercfg -setacvalueindex %%G SUB_DISK " + PowerPlan.NvmeIdle + " 0");
+                sb.AppendLine(")");
+                sb.AppendLine("powercfg -setactive SCHEME_CURRENT");
             }
             if (firewall) sb.Append(FirewallScript(javaPorts, bedrockPorts, true));
             return RunElevatedBat(sb.ToString());
