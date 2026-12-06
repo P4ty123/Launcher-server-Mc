@@ -651,12 +651,12 @@ namespace MineServer
                     using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Compress))
                         ms.WriteTo(gz);
                     string found = WorldImport.FindWorldFolder(Path.Combine(d, "saves"));
-                    var w = WorldImport.Read(found);
+                    var wi = WorldImport.Read(found);
                     string srv = Path.Combine(d, "server");
                     Directory.CreateDirectory(Path.Combine(srv, "world"));
-                    string old = WorldImport.Install(w, srv, "world", false, x => { });
-                    Log("         " + w.Name + " | " + w.Version + " | " + w.DataVersion + " | vecchio: " + Path.GetFileName(old));
-                    return found == src && w.Name == "Il mio mondo" && w.Version == "1.20.1" && w.DataVersion == 3465 && !w.Forge &&
+                    string old = WorldImport.Install(wi, srv, "world", false, x => { });
+                    Log("         " + wi.Name + " | " + wi.Version + " | " + wi.DataVersion + " | vecchio: " + Path.GetFileName(old));
+                    return found == src && wi.Name == "Il mio mondo" && wi.Version == "1.20.1" && wi.DataVersion == 3465 && !wi.Forge &&
                            WorldImport.Compare("1.20.1", "1.21.1") == -1 && WorldImport.Compare("26.3", "1.21.11") == 1 && WorldImport.Compare("1.21", "1.21.0") == 0 &&
                            File.Exists(Path.Combine(srv, "world", "region", "r.0.0.mca")) && !File.Exists(Path.Combine(srv, "world", "session.lock")) &&
                            old != null && Directory.Exists(old) && File.Exists(Path.Combine(src, "level.dat"));
