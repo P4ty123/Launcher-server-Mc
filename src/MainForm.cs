@@ -3665,7 +3665,7 @@ namespace MineServer
             Put(p, gA, 12, 10, 440, 86);
             lblAdmin = W(gA, IsAdminNow
                 ? "✔ Il programma è amministratore: tutte le funzioni sono disponibili."
-                : "✖ Il programma NON è amministratore: 'Tempo reale' diventa 'Alta' e i servizi di Windows non si possono abbassare.", 15, 20);
+                : "✖ Il programma NON è amministratore: 'Tempo reale' diventa 'Alta' e alcuni programmi non si possono abbassare.", 15, 20);
             lblAdmin.ForeColor = IsAdminNow ? Color.DarkGreen : Color.DarkOrange;
             btnElevate = Btn(gA, "Riavvia come amministratore", 15, 50, 210, (s, e) => RelaunchAsAdmin());
             btnElevate.Visible = !IsAdminNow;
@@ -4200,8 +4200,8 @@ namespace MineServer
             {
                 prio.Enabled = true;
                 if (!IsAdminNow)
-                    Msg("Senza permessi di amministratore verranno abbassati solo i programmi del tuo utente, non i servizi di Windows.\n" +
-                        "Per l'effetto completo premi 'Riavvia come amministratore'.");
+                    Msg("Senza permessi di amministratore alcuni programmi non si possono abbassare.\n" +
+                        "Per l'effetto completo premi 'Riavvia come amministratore'.\n\n(I servizi di Windows non vengono mai toccati, per sicurezza.)");
                 RunBoostPass(gcfg.BoostTrim);
                 Log("[Prestazioni] Modalità server dedicato ATTIVA.");
             }

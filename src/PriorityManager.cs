@@ -37,6 +37,8 @@ namespace MineServer
         [DllImport("ntdll.dll")] static extern int NtQueryInformationProcess(IntPtr h, int cls, ref int info, int len, out int retLen);
         [DllImport("ntdll.dll")] static extern int NtSetInformationProcess(IntPtr h, int cls, ref int info, int len);
         [DllImport("psapi.dll")] static extern bool EmptyWorkingSet(IntPtr h);
+        [DllImport("kernel32.dll")] static extern bool IsProcessCritical(IntPtr h, out bool critical);
+        [DllImport("kernel32.dll")] static extern bool ProcessIdToSessionId(int pid, out int session);
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr h, uint access, out IntPtr token);
         [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern bool LookupPrivilegeValue(string sys, string name, out long luid);
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool AdjustTokenPrivileges(IntPtr token, bool disableAll, ref TOKEN_PRIVILEGES state, int len, IntPtr prev, IntPtr retLen);
@@ -47,6 +49,8 @@ namespace MineServer
             "System", "Idle", "Registry", "Secure System", "MemCompression", "smss", "csrss", "wininit",
             "winlogon", "services", "lsass", "LsaIso", "dwm", "audiodg", "fontdrvhost", "MsMpEng", "NisSrv",
             "SecurityHealthService", "Taskmgr", "MineServerManager", "LogonUI", "WUDFHost", "dasHost",
+            "Memory Compression", "spoolsv", "WmiPrvSE", "svchost", "sihost", "ctfmon", "TextInputHost",
+            "audiosrv", "AggregatorHost", "nvcontainer", "atiesrxx", "atieclxx", "amdfendrsr", "igfxCUIService",
             "playitd"  // il tunnel per gli amici: deve restare veloce come il server
         };
 
@@ -198,6 +202,8 @@ namespace MineServer
             {
                 if (!Enabled) return;
                 int self = Process.GetCurrentProcess().Id;
+                int mySession;   // il programma è sempre nella sessione dell'utente (solo i test automatici girano nella 0)
+                if (!ProcessIdToSessionId(self, out mySession)) mySession = 1;
                 var alive = new HashSet<int>();
                 Process[] procs;
                 try { procs = Process.GetProcesses(); }
@@ -215,6 +221,9 @@ namespace MineServer
                     if (!Enabled) break;
                     if (pid <= 4 || pid == self || isServer(pid)) continue;
                     if (Excluded.Contains(name)) continue;
+                    // Sicurezza: i servizi di Windows (sessione 0) non si toccano mai, solo i programmi dell'utente
+                    int session;
+                    if (!ProcessIdToSessionId(pid, out session) || (session == 0 && mySession != 0)) continue;
                     bool known;
                     lock (sync) known = changed.ContainsKey(pid) || skipped.Contains(pid);
                     if (known) continue;
@@ -241,6 +250,10 @@ namespace MineServer
                 o.Name = name;
                 o.Cls = GetPriorityClass(h);
                 if (o.Cls == 0 || o.Cls == REALTIME) { lock (sync) skipped.Add(pid); return; }
+                // processi "critici" (se muoiono Windows va in schermata blu): mai toccati
+                bool critical;
+                try { if (!IsProcessCritical(h, out critical) || critical) { lock (sync) skipped.Add(pid); return; } }
+                catch (EntryPointNotFoundException) { }
 
                 bool max = Aggressive && !Capped.Contains(name);
                 bool any = false;
