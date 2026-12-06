@@ -12,6 +12,10 @@ on:
       ram:
         description: RAM del server in GB
         default: "6"
+      pesante:
+        description: "Prova pesante: teletrasporto ogni 20 s (genera mondo nuovo di continuo)"
+        type: boolean
+        default: false
 
 jobs:
   gioco:
@@ -40,6 +44,13 @@ jobs:
           "ServerDir: $dir"
           (Get-Content "$dir\server.properties") -replace '^online-mode=.*','online-mode=false' | Set-Content "$dir\server.properties"
           "SERVERDIR=$dir" >> $env:GITHUB_ENV
+          # il giocatore automatico è operatore (serve per teletrasporto e creativa nella prova pesante)
+          $md5 = [Security.Cryptography.MD5]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes('OfflinePlayer:ProvaBot'))
+          $md5[6] = ($md5[6] -band 0x0f) -bor 0x30; $md5[8] = ($md5[8] -band 0x3f) -bor 0x80
+          $h = -join ($md5 | ForEach-Object { $_.ToString('x2') })
+          $uuid = '{0}-{1}-{2}-{3}-{4}' -f $h.Substring(0,8), $h.Substring(8,4), $h.Substring(12,4), $h.Substring(16,4), $h.Substring(20,12)
+          "ops.json: $uuid"
+          Set-Content "$dir\ops.json" ('[{"uuid":"' + $uuid + '","name":"ProvaBot","level":4,"bypassesPlayerLimit":false}]')
 
       - name: Installa il giocatore automatico (mineflayer)
         shell: pwsh
@@ -86,6 +97,7 @@ jobs:
 
           $env:MINUTI = '${{ inputs.minuti }}'
           $env:VERSIONE = '${{ inputs.versione }}'
+          $env:PESANTE = $(if ('${{ inputs.pesante }}' -eq 'true') {'1'} else {'0'})
           node .github\prova-gioco\bot.js 2>&1 | Tee-Object -FilePath bot.txt
           $botExit = $LASTEXITCODE
 

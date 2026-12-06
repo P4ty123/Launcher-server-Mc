@@ -14,6 +14,7 @@ function start() {
     log('entrato nel mondo (ingresso n. ' + joins + ')');
     bot.setControlState('forward', true);
     bot.setControlState('sprint', true);
+    if (process.env.PESANTE === '1') bot.chat('/gamemode creative');
   });
   bot.on('death', () => { deaths++; log('morto, rinasce'); });
   bot.on('kicked', r => log('buttato fuori: ' + JSON.stringify(r)));
@@ -35,11 +36,20 @@ setInterval(() => {
   bot.setControlState('jump', true);
   setTimeout(() => bot && bot.setControlState('jump', false), 400);
 }, 1500);
+// prova pesante: ogni 20 s si sposta di 300 blocchi su terreno mai visto (il server deve generare mondo nuovo)
+let hop = 0;
+if (process.env.PESANTE === '1') setInterval(() => {
+  if (!bot || !bot.entity) return;
+  hop++;
+  const x = hop * 300, z = (hop % 2) * 300;
+  bot.chat('/spreadplayers ' + x + ' ' + z + ' 0 20 false @s');
+}, 20000);
+
 setInterval(() => {
   if (!bot || !bot.entity) { log('non connesso'); return; }
   const p = bot.entity.position;
   log('posizione ' + p.x.toFixed(0) + ' ' + p.y.toFixed(0) + ' ' + p.z.toFixed(0) +
-      '  vita ' + bot.health.toFixed(0) + '  fame ' + bot.food + '  ping ' + (bot.player ? bot.player.ping : '?') + ' ms');
+      '  vita ' + bot.health.toFixed(0) + '  fame ' + bot.food + '  ping ' + (bot.player ? bot.player.ping : '?') + ' ms' + (hop ? '  salti ' + hop : ''));
 }, 30000);
 
 setTimeout(() => {
