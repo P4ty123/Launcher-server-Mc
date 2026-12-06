@@ -3435,7 +3435,7 @@ namespace MineServer
                                "il piano energetico nella scheda 8. PC e programma.", 15, 80, 770);
             chkBackupPause = Chk(g2, "Fai un backup del mondo ogni volta che il server va in pausa", 15, 52, cfg.BackupOnPause);
             chkBackupPause.AutoSize = true;
-            var lbp = Lbl(g2, "a server già spento: nessun lag", 440, 54);
+            var lbp = Lbl(g2, "a server già spento: nessun lag", 400, 54);
             lbp.ForeColor = Color.DimGray;
             chkBackupPause.CheckedChanged += (s, e) => { if (loadingServer) return; cfg.BackupOnPause = chkBackupPause.Checked; cfg.Save(); };
             lblIdle.ForeColor = Color.DimGray;
@@ -3547,7 +3547,7 @@ namespace MineServer
                 if (w < 300 || h < 300) return;
                 g1.Width = w - 24; g2.Width = w - 24; g3.Width = w - 24; gA.Width = w - 24;
                 lblIdle.MaximumSize = new Size(Math.Max(200, g2.Width - 30), 0);
-                g3.Height = Math.Max(220, h - 402 - 12);
+                g3.Height = Math.Max(180, h - 402 - 12);
                 lbBackups.Size = new Size(g3.Width - 30, g3.Height - 94 - 14);
             });
         }
