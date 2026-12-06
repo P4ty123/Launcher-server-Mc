@@ -11,6 +11,11 @@ on:
         description: 'Novità di questa versione (le vedrà il programma prima di aggiornarsi)'
         required: false
         default: ''
+      test:
+        description: 'Esegui i test rapidi prima di pubblicare'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -44,6 +49,7 @@ jobs:
         run: COMPILA.bat
 
       - name: Test rapidi
+        if: ${{ inputs.test }}
         shell: pwsh
         run: |
           $p = Start-Process -FilePath .\MineServerManager.exe -ArgumentList '--selftest','selftest.txt' -PassThru
