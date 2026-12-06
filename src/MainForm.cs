@@ -566,6 +566,7 @@ namespace MineServer
             btnStop = Btn(p, "Ferma", 255, 10, 100, (s, e) => StopServer());
             btnRestart = Btn(p, "Riavvia", 360, 10, 100, (s, e) => RestartServer());
             lblStats = Lbl(p, "", 480, 14);
+            lblStats.Click += (s, e) => ExplainTemp();
 
 
             txtLog = new TextBox();
@@ -839,8 +840,28 @@ namespace MineServer
         {
             string src; bool precise;
             double t = CpuTemp.Latest(out src, out precise);
-            if (double.IsNaN(t)) return "";
+            if (double.IsNaN(t)) return " · ? °C (clicca qui)";   // Windows non la dà: un clic spiega come vederla
             return " · " + t.ToString("0") + " °C" + (t >= 90 ? " (troppo calda!)" : "");
+        }
+
+        void ExplainTemp()
+        {
+            string src; bool precise;
+            double t = CpuTemp.Latest(out src, out precise);
+            if (!double.IsNaN(t) && precise) return;
+            string head = double.IsNaN(t)
+                ? "Su questo PC Windows non dà la temperatura del processore (succede su molti mini PC e con ReviOS)."
+                : "La temperatura che vedi viene da " + src + ": è solo indicativa.";
+            if (Ask(head + "\n\nPer vederla precisa (Intel e AMD):\n" +
+                    "1. Scarica LibreHardwareMonitor (gratis) ed estrai lo zip, per esempio in C:\\LibreHardwareMonitor.\n" +
+                    "2. Avvialo come amministratore.\n" +
+                    "3. Nel menu Options attiva \"Remote Web Server\" > \"Run\" (porta 8085), e se vuoi anche\n" +
+                    "   \"Start Minimized\", \"Minimize To Tray\" e \"Run On Windows Startup\".\n" +
+                    "4. Lascialo acceso: entro pochi secondi la temperatura compare qui.\n\n" +
+                    "Apro la pagina per scaricarlo?"))
+            {
+                try { Process.Start(CpuTemp.LhmUrl); } catch { }
+            }
         }
 
         /// <summary>Spiegazione al passaggio del mouse e avviso sopra i 90 °C (al massimo ogni 30 minuti).</summary>
@@ -851,8 +872,9 @@ namespace MineServer
             bool has = !double.IsNaN(t);
             string tip = has
                 ? "Temperatura del processore da: " + src + "." + (precise ? "" : "\nPer il valore preciso apri LibreHardwareMonitor e lascialo acceso.")
-                : "Windows non dà la temperatura del processore su questo PC.\nApri LibreHardwareMonitor (gratis) e lascialo acceso: il programma la legge da lì.";
+                : "Windows non dà la temperatura del processore su questo PC.\nClicca per sapere come vederla (LibreHardwareMonitor, gratis).";
             if (themeTip.GetToolTip(lblStats) != tip) themeTip.SetToolTip(lblStats, tip);
+            lblStats.Cursor = has && precise ? Cursors.Default : Cursors.Hand;
             if (has && t >= 90 && gcfg.TempAlert && (DateTime.Now - tempAlertAt).TotalMinutes >= 30)
             {
                 tempAlertAt = DateTime.Now;
