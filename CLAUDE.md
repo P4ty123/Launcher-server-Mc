@@ -106,6 +106,8 @@ Rispondi in italiano, semplice e conciso.
 - `compatibilita.yml`: ogni versione Fabric/Forge 1.18–1.21.x e NeoForge 1.20/1.21 (manuale + ogni lunedì).
 - `release.yml`: manuale con input `versione` e `novita` (e `test` true/false: l'utente può chiedere di pubblicare senza test) → compila, testa, Inno Setup, pubblica la release.
 - `screenshots.yml`: salva gli screenshot in `docs/anteprima/`.
+- `prova-gioco.yml`: (manuale) il programma installa e avvia un vanilla, un bot mineflayer (`.github/prova-gioco/bot.js`, offline-mode, op)
+  gioca N minuti (`pesante` = /spreadplayers ogni 20 s); registra CPU/RAM, log del server, errori di Windows. 1.21.4 6 GB: nessun errore.
 Per avviare un workflow da API: `gh api -X POST repos/P4ty123/Launcher-server-Mc/actions/workflows/<file>/dispatches -f ref=main`.
 Dopo ogni modifica: aspetta che `build.yml` sia verde prima di pubblicare una release.
 
