@@ -242,6 +242,7 @@ namespace MineServer
         public bool BoostEnabled = false;
         public bool BoostAggressive = false;
         public bool BoostTrim = true;
+        public bool BoostServices = false;      // modalità dedicata: abbassa anche i servizi di Windows (mai quelli critici)
         public bool AutostartAdmin = false;
         public bool CheckUpdates = true;
         public bool PlayitEnabled = false;
@@ -307,6 +308,7 @@ namespace MineServer
             g.BoostEnabled = Ini.B(d, "BoostEnabled", g.BoostEnabled);
             g.BoostAggressive = Ini.B(d, "BoostAggressive", g.BoostAggressive);
             g.BoostTrim = Ini.B(d, "BoostTrim", g.BoostTrim);
+            g.BoostServices = Ini.B(d, "BoostServices", g.BoostServices);
             g.AutostartAdmin = Ini.B(d, "AutostartAdmin", g.AutostartAdmin);
             g.CheckUpdates = Ini.B(d, "CheckUpdates", g.CheckUpdates);
             g.PlayitEnabled = Ini.B(d, "PlayitEnabled", g.PlayitEnabled);
@@ -390,6 +392,7 @@ namespace MineServer
                 sb.AppendLine("BoostEnabled=" + BoostEnabled);
                 sb.AppendLine("BoostAggressive=" + BoostAggressive);
                 sb.AppendLine("BoostTrim=" + BoostTrim);
+                sb.AppendLine("BoostServices=" + BoostServices);
                 sb.AppendLine("AutostartAdmin=" + AutostartAdmin);
                 sb.AppendLine("CheckUpdates=" + CheckUpdates);
                 sb.AppendLine("PlayitEnabled=" + PlayitEnabled);

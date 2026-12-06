@@ -49,9 +49,15 @@ namespace MineServer
             "System", "Idle", "Registry", "Secure System", "MemCompression", "smss", "csrss", "wininit",
             "winlogon", "services", "lsass", "LsaIso", "dwm", "audiodg", "fontdrvhost", "MsMpEng", "NisSrv",
             "SecurityHealthService", "Taskmgr", "MineServerManager", "LogonUI", "WUDFHost", "dasHost",
-            "Memory Compression", "spoolsv", "WmiPrvSE", "svchost", "sihost", "ctfmon", "TextInputHost",
-            "audiosrv", "AggregatorHost", "nvcontainer", "atiesrxx", "atieclxx", "amdfendrsr", "igfxCUIService",
+            "Memory Compression",
             "playitd"  // il tunnel per gli amici: deve restare veloce come il server
+        };
+
+        /// <summary>Servizi e driver: toccati solo se l'utente sceglie "anche i servizi di Windows".</summary>
+        static readonly HashSet<string> ServiceNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "spoolsv", "WmiPrvSE", "svchost", "sihost", "ctfmon", "TextInputHost", "audiosrv", "AggregatorHost",
+            "nvcontainer", "atiesrxx", "atieclxx", "amdfendrsr", "igfxCUIService"
         };
 
         /// <summary>Desktop, input e servizi: anche in modalità Massima scendono solo a "sotto il normale".</summary>
@@ -77,6 +83,7 @@ namespace MineServer
 
         public volatile bool Enabled;
         public volatile bool Aggressive;
+        public volatile bool IncludeServices;   // anche i servizi di Windows (sessione 0); i processi critici mai
 
         public int LoweredCount { get { lock (sync) return changed.Count; } }
         public int SkippedCount { get { lock (sync) return skipped.Count; } }
@@ -223,7 +230,11 @@ namespace MineServer
                     if (Excluded.Contains(name)) continue;
                     // Sicurezza: i servizi di Windows (sessione 0) non si toccano mai, solo i programmi dell'utente
                     int session;
-                    if (!ProcessIdToSessionId(pid, out session) || (session == 0 && mySession != 0)) continue;
+                    if (!IncludeServices)
+                    {
+                        if (ServiceNames.Contains(name)) continue;
+                        if (!ProcessIdToSessionId(pid, out session) || (session == 0 && mySession != 0)) continue;
+                    }
                     bool known;
                     lock (sync) known = changed.ContainsKey(pid) || skipped.Contains(pid);
                     if (known) continue;

@@ -3686,7 +3686,7 @@ namespace MineServer
 
             var gC = new GroupBox();
             gC.Text = "Modalità server dedicato";
-            Put(p, gC, 12, 204, 440, 250);
+            Put(p, gC, 12, 204, 440, 280);
             chkBoost = Chk(gC, "ATTIVA: la precedenza va solo ai server", 15, 24, gcfg.BoostEnabled);
             chkBoost.Font = new Font(Font, FontStyle.Bold);
             Lbl(gC, "Intensità:", 15, 56);
@@ -3697,11 +3697,13 @@ namespace MineServer
             Put(gC, cbLevel, 85, 53, 330, 0);
             cbLevel.SelectedIndex = gcfg.BoostAggressive ? 1 : 0;
             chkTrim = Chk(gC, "Quando la attivi, libera anche la RAM degli altri programmi", 15, 86, gcfg.BoostTrim);
-            lblBoost = W(gC, "", 15, 114);
+            var chkServices = Chk(gC, "Abbassa anche i servizi di Windows (più effetto, più rischio)", 15, 112, gcfg.BoostServices);
+            chkServices.AutoSize = true;
+            lblBoost = W(gC, "", 15, 142);
             lblBoost.Font = new Font(Font, FontStyle.Bold);
             var lb = W(gC, "Abbassa CPU, disco e RAM di tutti gli altri processi e dà ai server la precedenza su disco e RAM. " +
-                           "Si riapplica ogni 30 secondi ai programmi nuovi; non tocca i processi vitali di Windows né Gestione attività. " +
-                           "Spegnendola tutto torna com'era.", 15, 160);
+                           "Si riapplica ogni 30 secondi ai programmi nuovi; non tocca mai i processi vitali di Windows né Gestione attività. " +
+                           "Spegnendola tutto torna com'era.", 15, 188);
             lb.ForeColor = Color.DimGray;
             chkBoost.CheckedChanged += (s, e) => ToggleBoost();
             cbLevel.SelectedIndexChanged += (s, e) =>
@@ -3711,6 +3713,20 @@ namespace MineServer
                 if (gcfg.BoostEnabled) ReapplyBoost();
             };
             chkTrim.CheckedChanged += (s, e) => { gcfg.BoostTrim = chkTrim.Checked; gcfg.Save(); };
+            chkServices.CheckedChanged += (s, e) =>
+            {
+                if (chkServices.Checked && !gcfg.BoostServices &&
+                    !Ask("Con questa opzione la modalità dedicata abbassa anche i servizi di Windows (svchost, stampa, audio, driver video...).\n\n" +
+                         "Il server va un po' più veloce, ma su alcuni PC Windows può diventare instabile.\n" +
+                         "I processi critici di Windows restano comunque esclusi.\n\nSe compare una schermata blu o nera, togli questa spunta.\n\nAttivo?"))
+                {
+                    chkServices.Checked = false;
+                    return;
+                }
+                gcfg.BoostServices = chkServices.Checked;
+                gcfg.Save();
+                if (gcfg.BoostEnabled) ReapplyBoost();
+            };
 
 
             // ---------------- colonna destra: energia, Windows, avvio, programma
@@ -4228,6 +4244,7 @@ namespace MineServer
             {
                 prio.RestoreAll();
                 prio.Aggressive = gcfg.BoostAggressive;
+                prio.IncludeServices = gcfg.BoostServices;
                 prio.ApplyAll(IsServerPid, false);
                 UI(UpdateBoostLabel);
             });
@@ -4238,6 +4255,7 @@ namespace MineServer
             if (boostRunning || !prio.Enabled) return;
             boostRunning = true;
             prio.Aggressive = gcfg.BoostAggressive;
+            prio.IncludeServices = gcfg.BoostServices;
             Task.Run(() =>
             {
                 try { prio.ApplyAll(IsServerPid, trim); }
