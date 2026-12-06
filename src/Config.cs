@@ -256,13 +256,39 @@ namespace MineServer
         public string SaveAllTimes = "08:00, 14:00, 20:00";
         public bool BackupAllEnabled = false;   // backup .zip di tutti i server (accesi, in pausa o spenti) alle BackupAllTime
         public string BackupAllTime = "05:00";
-        public string SaveAllDays = "1111111";  // lunedì..domenica: 1 = sì
-        public string BackupAllDays = "1111111";           // niente sospensione del PC finché un server è acceso o in pausa           // avviso se il processore supera 90 °C
+        public string SaveAllWeek = "";         // orari per giorno, lunedì..domenica separati da "|" (vuoto = quel giorno no)
+        public string BackupAllWeek = "";
         public bool SaverWhenPaused = true;     // "Risparmio di energia" anche quando i server sono solo in pausa
         public string ThemeMode = "auto";       // modalità notte: auto (come Windows), light, dark
         public string PlayitRegion = "global";  // regione dei tunnel playit (diversa da global = solo Premium)
 
         public readonly List<AppConfig> Servers = new List<AppConfig>();
+
+        /// <summary>Stesso orario nei giorni scelti (days = 7 caratteri lun..dom, '1' = sì).</summary>
+        public static string MakeWeek(string times, string days)
+        {
+            var parts = new string[7];
+            for (int i = 0; i < 7; i++)
+                parts[i] = (days == null || days.Length < 7 || days[i] == '1') ? (times ?? "").Trim() : "";
+            return string.Join("|", parts);
+        }
+
+        /// <summary>Orari del giorno i (0 = lunedì) della settimana salvata.</summary>
+        public static string DayTimes(string week, int i)
+        {
+            var parts = (week ?? "").Split('|');
+            return i >= 0 && i < parts.Length ? parts[i].Trim() : "";
+        }
+
+        public static string SetDay(string week, int i, string times)
+        {
+            var parts = new string[7];
+            for (int k = 0; k < 7; k++) parts[k] = DayTimes(week, k);
+            parts[i] = (times ?? "").Replace("|", "").Trim();
+            return string.Join("|", parts);
+        }
+
+        public static int DayIndex(DateTime when) { return ((int)when.DayOfWeek + 6) % 7; }   // lunedì = 0
 
         /// <summary>Se false le impostazioni non vengono scritte su disco (test automatici).</summary>
         public bool Persist = true;
@@ -296,8 +322,9 @@ namespace MineServer
             g.SaveAllTimes = Ini.S(d, "SaveAllTimes", g.SaveAllTimes);
             g.BackupAllEnabled = Ini.B(d, "BackupAllEnabled", g.BackupAllEnabled);
             g.BackupAllTime = Ini.S(d, "BackupAllTime", g.BackupAllTime);
-            g.SaveAllDays = Ini.S(d, "SaveAllDays", g.SaveAllDays);
-            g.BackupAllDays = Ini.S(d, "BackupAllDays", g.BackupAllDays);
+            // 1.7.14 aveva un solo orario + giorni sì/no: lo trasformo in orari per giorno
+            g.SaveAllWeek = Ini.S(d, "SaveAllWeek", MakeWeek(g.SaveAllTimes, Ini.S(d, "SaveAllDays", "1111111")));
+            g.BackupAllWeek = Ini.S(d, "BackupAllWeek", MakeWeek(g.BackupAllTime, Ini.S(d, "BackupAllDays", "1111111")));
             g.ThemeMode = Ini.S(d, "ThemeMode", g.ThemeMode);
             g.PlayitRegion = Ini.S(d, "PlayitRegion", g.PlayitRegion);
             if (Array.IndexOf(PlayitAgent.RegionKeys, g.PlayitRegion) < 0) g.PlayitRegion = "global";
@@ -378,8 +405,8 @@ namespace MineServer
                 sb.AppendLine("SaveAllTimes=" + SaveAllTimes);
                 sb.AppendLine("BackupAllEnabled=" + BackupAllEnabled);
                 sb.AppendLine("BackupAllTime=" + BackupAllTime);
-                sb.AppendLine("SaveAllDays=" + SaveAllDays);
-                sb.AppendLine("BackupAllDays=" + BackupAllDays);
+                sb.AppendLine("SaveAllWeek=" + SaveAllWeek);
+                sb.AppendLine("BackupAllWeek=" + BackupAllWeek);
                 sb.AppendLine("ThemeMode=" + ThemeMode);
                 sb.AppendLine("PlayitRegion=" + PlayitRegion);
                 Ini.Write(FilePath, sb);

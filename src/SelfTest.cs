@@ -634,8 +634,11 @@ namespace MineServer
                     var t = MainForm.ParseTimes("20, 8:00, 14.30 e 25:00, 08:00, 7:99");
                     Log("         " + string.Join(" | ", t));
                     // 7 dicembre 2026 = lunedì, 13 dicembre = domenica
-                    bool days = MainForm.DayOn("1000000", new DateTime(2026, 12, 7)) && !MainForm.DayOn("1000000", new DateTime(2026, 12, 13)) &&
-                                MainForm.DayOn("0000001", new DateTime(2026, 12, 13)) && !MainForm.DayOn("0111111", new DateTime(2026, 12, 7));
+                    string wk = GlobalConfig.MakeWeek("08:00", "1000001");
+                    wk = GlobalConfig.SetDay(wk, 6, "9:00, 21:30");
+                    bool days = MainForm.TimesToday(wk, new DateTime(2026, 12, 7)).Contains("08:00") &&
+                                MainForm.TimesToday(wk, new DateTime(2026, 12, 8)).Count == 0 &&
+                                string.Join(",", MainForm.TimesToday(wk, new DateTime(2026, 12, 13))) == "09:00,21:30";
                     return days && string.Join(",", t) == "08:00,14:30,20:00" && MainForm.ParseTimes("").Count == 0;
                 });
 
