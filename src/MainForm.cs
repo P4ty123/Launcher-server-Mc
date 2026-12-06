@@ -40,7 +40,7 @@ namespace MineServer
         ComboBox cbType, cbVersion;
         TextBox txtDir, txtInstallLog;
         CheckBox chkOptim, chkGeyser, chkEula;
-        Button btnInstall, btnRefreshVers, btnModpack, btnClientMods, btnDisabledMods;
+        Button btnInstall, btnRefreshVers, btnModpack, btnWorld, btnClientMods, btnDisabledMods;
         ProgressBar progress;
         Label lblStatus, lblInstalled;
         string lastDefaultDir = "";
@@ -368,7 +368,10 @@ namespace MineServer
             btnInstall.Font = new Font(Font, FontStyle.Bold);
             btnModpack = Btn(p, "Importa modpack...", 370, 235, 200, (s, e) => ImportModpack());
             btnModpack.Height = 36;
-            Lbl(p, "Da Modrinth o CurseForge, tutto in un colpo.", 580, 245);
+            themeTip.SetToolTip(btnModpack, "Da Modrinth o CurseForge, tutto in un colpo.");
+            btnWorld = Btn(p, "Importa mondo...", 580, 235, 180, (s, e) => ImportWorld());
+            btnWorld.Height = 36;
+            themeTip.SetToolTip(btnWorld, "Metti nel server scelto un mondo che hai già (single player o di un altro server).");
 
             progress = Put(p, new ProgressBar(), 160, 282, 460, 18);
             lblStatus = Lbl(p, "", 630, 280);
@@ -463,6 +466,7 @@ namespace MineServer
             busy = b;
             btnInstall.Enabled = !b;
             if (btnModpack != null) btnModpack.Enabled = !b;
+            if (btnWorld != null) btnWorld.Enabled = !b;
             cbType.Enabled = !b;
             cbVersion.Enabled = !b;
             btnRefreshVers.Enabled = !b;
@@ -2846,6 +2850,72 @@ namespace MineServer
                             ? "Lo installo come NUOVO server (quello attuale non viene toccato)?"
                             : "Lo installo in \"" + cfg.DisplayName + "\"?"))) return;
                     StartModpackInstall(importer, path, plan, newServer);
+                });
+            });
+        }
+
+        /// <summary>Copia un mondo esistente nel server scelto (cartella level-name). Il mondo di prima viene solo rinominato.</summary>
+        void ImportWorld()
+        {
+            if (busy) { Msg("Aspetta che finisca l'operazione in corso."); return; }
+            var sl = cur;
+            var c = sl.Cfg;
+            if (!c.Installed) { Msg("Prima installa il server (qui sopra), poi importa il mondo. Non serve avviarlo."); return; }
+            if (sl.IsActive) { Msg("Prima ferma \"" + c.DisplayName + "\" (scheda 2. Console)."); return; }
+            string chosen;
+            using (var d = new FolderBrowserDialog())
+            {
+                d.Description = "Scegli la cartella del mondo (quella che contiene il file level.dat).\n" +
+                                "Single player: %APPDATA%\\.minecraft\\saves\\NomeMondo";
+                string saves = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft", "saves");
+                if (Directory.Exists(saves)) d.SelectedPath = saves;
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                chosen = d.SelectedPath;
+            }
+            string folder = WorldImport.FindWorldFolder(chosen);
+            if (folder == null) { Msg("In questa cartella non c'è un mondo (manca il file level.dat):\n" + chosen); return; }
+            var w = WorldImport.Read(folder);
+            string server = c.McVersion ?? "";
+            int? cmp = WorldImport.Compare(w.Version, server);
+            if (cmp == 1)
+            {
+                Msg("Il mondo \"" + w.Name + "\" è della versione " + w.Version + ", il server è " + c.ServerType + " " + server + ".\n\n" +
+                    "Non lo importo: un mondo aperto con una versione PIÙ VECCHIA si può rovinare.\n" +
+                    "Installa il server alla versione " + w.Version + " (o più nuova) e riprova.");
+                return;
+            }
+            bool modded = c.ServerType == "Forge" || c.ServerType == "NeoForge" || c.ServerType == "Fabric";
+            var sb = new StringBuilder();
+            sb.AppendLine("Mondo: " + w.Name + (w.Version.Length > 0 ? "  (Minecraft " + w.Version + ")" : ""));
+            sb.AppendLine("Server: " + c.DisplayName + "  (" + c.ServerType + " " + server + ")");
+            sb.AppendLine();
+            if (cmp == -1) sb.AppendLine("• Il mondo è di una versione più vecchia: al primo avvio verrà aggiornato (non si potrà più riaprire con la " + w.Version + ").");
+            if (cmp == null && w.Version.Length > 0) sb.AppendLine("• Non riesco a confrontare le versioni (" + w.Version + " / " + server + "): assicurati che il server non sia più vecchio del mondo.");
+            if (w.Forge && c.ServerType != "Forge" && c.ServerType != "NeoForge")
+                sb.AppendLine("• Il mondo è stato creato con Forge/NeoForge: senza le stesse mod i blocchi delle mod spariscono.");
+            else if (modded) sb.AppendLine("• Se il mondo usava delle mod, sul server servono le stesse mod.");
+            string level = Props.Get(c.ServerDir, "level-name");
+            if (string.IsNullOrEmpty(level)) level = "world";
+            if (Directory.Exists(Path.Combine(c.ServerDir, level)))
+                sb.AppendLine("• Il mondo che c'è adesso nel server non viene cancellato: lo rinomino in \"" + level + "-vecchio-…\".");
+            sb.AppendLine("• Il mondo originale non viene toccato: ne faccio una copia.");
+            sb.AppendLine();
+            sb.Append("Procedo?");
+            if (!Ask(sb.ToString())) return;
+            SetBusy(true, "Copio il mondo...");
+            string dir = c.ServerDir;
+            bool paper = c.ServerType == "Paper";
+            Task.Run(() =>
+            {
+                string err = null;
+                try { WorldImport.Install(w, dir, level, paper, s => UI(() => { AppendInstallLog(s); sl.Add("[Mondo] " + s); })); }
+                catch (Exception ex) { err = ex.Message; }
+                UI(() =>
+                {
+                    SetBusy(false, err == null ? "Fatto!" : "Errore");
+                    if (err != null) { Msg("Mondo non importato:\n\n" + err); return; }
+                    Msg("Mondo \"" + w.Name + "\" importato in \"" + c.DisplayName + "\".\n\nVai nella scheda 2. Console e premi Avvia." +
+                        (cmp == -1 ? "\nIl primo avvio è più lento perché aggiorna il mondo." : ""));
                 });
             });
         }
