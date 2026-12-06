@@ -619,9 +619,28 @@ namespace MineServer
                               !SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=12458|Name=x|", 12458, true) &&
                               !SystemTweaks.RuleAllows("v2.30|Action=Block|Active=TRUE|Dir=In|Protocol=6|LPort=12458|Name=x|", 12458, true) &&
                               !SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=FALSE|Dir=In|Protocol=6|LPort=12458|Name=x|", 12458, true);
-                    string sc = SystemTweaks.FirewallScript(new[] { 12458 }, new int[0]);
+                    string sc = SystemTweaks.FirewallScript(new[] { 12458 }, new int[0], false);
+                    string all = SystemTweaks.FirewallScript(new[] { 25565, 12458 }, new[] { 19132 }, true);
                     Log("         firewall acceso: " + SystemTweaks.FirewallOn() + "; 25565 aperta: " + SystemTweaks.PortAllowed(25565, true));
-                    return ok && sc.Contains("protocol=TCP localport=12458") && !sc.Contains("add rule name=\"Minecraft Server UDP\"") && !sc.Contains("Geyser)\" dir=in");
+                    Log("         una porta:\n" + sc + "         tutte:\n" + all);
+                    return ok && sc.Contains("name=\"MineServer TCP 12458\" dir=in action=allow protocol=TCP localport=12458") &&
+                           !sc.Contains("UDP") && !sc.Contains("Minecraft Server") && !sc.Contains("25565") &&
+                           all.Contains("delete rule name=\"Minecraft Server UDP\"") && all.Contains("MineServer TCP 25565") &&
+                           all.Contains("MineServer TCP 12458") && all.Contains("protocol=UDP localport=19132") && !all.Contains("protocol=UDP localport=25565");
+                });
+
+                Check("Firewall vero: apre una porta di prova, la vede aperta, la richiude", () =>
+                {
+                    if (!PriorityManager.IsAdmin()) { Log("         (saltato: serve amministratore)"); return true; }
+                    int tp = 45678;
+                    bool before = SystemTweaks.PortAllowed(tp, true);
+                    string err = SystemTweaks.OpenFirewall(new[] { tp }, new int[0], false);
+                    bool open = SystemTweaks.PortAllowed(tp, true);
+                    bool udp = SystemTweaks.PortAllowed(tp, false);
+                    SystemTweaks.RunElevatedBat("netsh advfirewall firewall delete rule name=\"MineServer TCP " + tp + "\" >nul 2>&1\r\n");
+                    bool after = SystemTweaks.PortAllowed(tp, true);
+                    Log("         firewall acceso: " + SystemTweaks.FirewallOn() + "; prima " + before + ", aperta " + open + " (udp " + udp + "), dopo " + after + (err != null ? "; errore " + err : ""));
+                    return err == null && !before && open && !udp && !after;
                 });
 
                 Check("Temperatura CPU: AMD Tctl/Tdie, Intel Package, dati di LibreHardwareMonitor, lettura reale", () =>

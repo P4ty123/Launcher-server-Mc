@@ -147,29 +147,36 @@ namespace MineServer
                 sb.AppendLine("powercfg -change -monitor-timeout-ac 10");
                 sb.AppendLine("powercfg -h off");
             }
-            if (firewall) sb.Append(FirewallScript(javaPorts, bedrockPorts));
+            if (firewall) sb.Append(FirewallScript(javaPorts, bedrockPorts, true));
             return RunElevatedBat(sb.ToString());
         }
 
-        /// <summary>Apre nel firewall SOLO le porte dei server: Java in TCP (Minecraft Java non usa UDP), Bedrock in UDP
-        /// solo per i server con Geyser. Le regole vecchie del programma vengono rifatte da capo.</summary>
-        public static string FirewallScript(IList<int> javaPorts, IList<int> bedrockPorts)
+        /// <summary>Apre nel firewall SOLO le porte indicate, una regola per porta ("MineServer TCP 25565"):
+        /// Java in TCP (Minecraft Java non usa UDP), Bedrock/Geyser in UDP. Aprire un server non tocca le regole degli altri.
+        /// removeLegacy = toglie anche le regole delle versioni vecchie del programma (che aprivano pure UDP sulle porte Java).</summary>
+        public static string FirewallScript(IList<int> javaPorts, IList<int> bedrockPorts, bool removeLegacy)
         {
             var sb = new StringBuilder();
-            foreach (var n in new[] { "Minecraft Server TCP", "Minecraft Server UDP", "Minecraft Bedrock (Geyser)" })
-                sb.AppendLine("netsh advfirewall firewall delete rule name=\"" + n + "\" >nul 2>&1");
-            if (javaPorts.Count > 0)
-                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Server TCP\" dir=in action=allow protocol=TCP localport=" +
-                              string.Join(",", javaPorts.Distinct()));
-            if (bedrockPorts != null && bedrockPorts.Count > 0)
-                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Bedrock (Geyser)\" dir=in action=allow protocol=UDP localport=" +
-                              string.Join(",", bedrockPorts.Distinct()));
+            if (removeLegacy)
+                foreach (var n in new[] { "Minecraft Server TCP", "Minecraft Server UDP", "Minecraft Bedrock (Geyser)" })
+                    sb.AppendLine("netsh advfirewall firewall delete rule name=\"" + n + "\" >nul 2>&1");
+            foreach (var p in javaPorts.Distinct())
+            {
+                sb.AppendLine("netsh advfirewall firewall delete rule name=\"MineServer TCP " + p + "\" >nul 2>&1");
+                sb.AppendLine("netsh advfirewall firewall add rule name=\"MineServer TCP " + p + "\" dir=in action=allow protocol=TCP localport=" + p);
+            }
+            if (bedrockPorts != null)
+                foreach (var p in bedrockPorts.Distinct())
+                {
+                    sb.AppendLine("netsh advfirewall firewall delete rule name=\"MineServer UDP " + p + "\" >nul 2>&1");
+                    sb.AppendLine("netsh advfirewall firewall add rule name=\"MineServer UDP " + p + "\" dir=in action=allow protocol=UDP localport=" + p);
+                }
             return sb.ToString();
         }
 
-        public static string OpenFirewall(IList<int> javaPorts, IList<int> bedrockPorts)
+        public static string OpenFirewall(IList<int> javaPorts, IList<int> bedrockPorts, bool removeLegacy)
         {
-            return RunElevatedBat(FirewallScript(javaPorts, bedrockPorts));
+            return RunElevatedBat(FirewallScript(javaPorts, bedrockPorts, removeLegacy));
         }
 
         // ------------------------------------------------------------ stato del firewall (senza permessi di amministratore)

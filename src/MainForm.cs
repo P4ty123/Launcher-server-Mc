@@ -81,7 +81,7 @@ namespace MineServer
         ComboBox cbRegion;
         Label lblRegion;
         bool regionLoading;
-        Button btnShowIp, btnFirewall;
+        Button btnShowIp, btnFirewall, btnFirewallAll;
         GroupBox gLan, gWhitelist;
         CheckBox chkAutostartAdmin, chkAutoUpdate;
         Label lblUpdate;
@@ -1058,7 +1058,7 @@ namespace MineServer
             int newPort = ServerTools.JavaPort(cfg);
             if (newPort != oldPort && SystemTweaks.FirewallOn() == true && !SystemTweaks.PortAllowed(newPort, true) &&
                 Ask("Hai cambiato la porta in " + newPort + ": nel firewall di Windows è chiusa.\nLa apro adesso? (Chiede il permesso di amministratore.)"))
-                OpenFirewallPorts(false);
+                OpenFirewallPorts(new[] { cur }, false, false);
         }
 
         // ================================================================== 4. MOD / PLUGIN
@@ -1377,6 +1377,7 @@ namespace MineServer
             lblLanHint.Top = lblIps.Bottom + 10;
             btnShowIp.Top = lblLanHint.Bottom + 8;
             btnFirewall.Top = btnShowIp.Top;
+            btnFirewallAll.Top = btnShowIp.Top;
             gLan.Height = btnShowIp.Bottom + 12;
             gWhitelist.Top = gLan.Bottom + 8;
         }
@@ -1387,21 +1388,22 @@ namespace MineServer
             return SystemTweaks.PortAllowed(port, tcp) ? "  (aperta nel firewall)" : "  (chiusa nel firewall)";
         }
 
-        /// <summary>Apre nel firewall le porte di tutti i server installati (solo quelle). ask = conferma prima.</summary>
-        void OpenFirewallPorts(bool ask)
+        /// <summary>Apre nel firewall le porte dei server indicati (solo quelle). all = tutti i server (toglie anche le regole vecchie).</summary>
+        void OpenFirewallPorts(IList<ServerSlot> which, bool ask, bool all)
         {
-            var inst = slots.Where(x => x.Cfg.Installed).ToList();
+            var inst = which.Where(x => x.Cfg.Installed).ToList();
+            if (inst.Count == 0) { Msg(all ? "Non c'è ancora nessun server installato." : "Prima installa questo server."); return; }
             var jports = inst.Select(x => ServerTools.JavaPort(x.Cfg)).Distinct().ToList();
             var bports = inst.Where(x => x.Cfg.Geyser).Select(x => ServerTools.BedrockPort(x.Cfg)).Distinct().ToList();
-            if (jports.Count == 0) { Msg("Non c'è ancora nessun server installato."); return; }
-            if (ask && !Ask("Apro nel firewall di Windows solo queste porte:\n\n" +
+            string who = all ? "di tutti i server (" + inst.Count + ")" : "di \"" + inst[0].Cfg.DisplayName + "\"";
+            if (ask && !Ask("Apro nel firewall di Windows le porte " + who + ":\n\n" +
                             "• Java (TCP): " + string.Join(", ", jports) +
                             (bports.Count > 0 ? "\n• Bedrock/Geyser (UDP): " + string.Join(", ", bports) : "") +
                             "\n\nWindows chiederà il permesso di amministratore. Le altre porte restano chiuse.\n" +
                             "Ricorda: da internet serve anche aprirle sul router, e tieni attiva la whitelist.")) return;
             Task.Run(() =>
             {
-                string err = SystemTweaks.OpenFirewall(jports, bports);
+                string err = SystemTweaks.OpenFirewall(jports, bports, all);
                 UI(() =>
                 {
                     RefreshIps();
@@ -3523,7 +3525,10 @@ namespace MineServer
                 try { Process.Start("cmd.exe", "/k title Indirizzo del PC && echo Cerca la riga \"Indirizzo IPv4\" (o \"IPv4 Address\"): && echo. && ipconfig"); }
                 catch (Exception ex) { Msg("Non riesco ad aprire il prompt dei comandi: " + ex.Message); }
             });
-            btnFirewall = Btn(g2, "Apri le porte nel firewall", 215, 120, 210, (s, e) => OpenFirewallPorts(true));
+            btnFirewall = Btn(g2, "Apri la porta di questo server", 215, 120, 220, (s, e) => OpenFirewallPorts(new[] { cur }, true, false));
+            btnFirewallAll = Btn(g2, "Apri le porte di tutti", 445, 120, 170, (s, e) => OpenFirewallPorts(slots, true, true));
+            themeTip.SetToolTip(btnFirewall, "Apre nel firewall di Windows solo la porta del server scelto in alto (►).");
+            themeTip.SetToolTip(btnFirewallAll, "Apre nel firewall di Windows le porte di tutti i server dell'elenco, in un colpo solo.");
             gLan = g2;
 
             var g3 = new GroupBox();
