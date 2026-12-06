@@ -1,0 +1,120 @@
+name: Prova di gioco (10 minuti)
+
+on:
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: Versione di Minecraft (vanilla)
+        default: "1.21.4"
+      minuti:
+        description: Minuti di gioco
+        default: "10"
+      ram:
+        description: RAM del server in GB
+        default: "6"
+
+jobs:
+  gioco:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compila
+        shell: cmd
+        run: COMPILA.bat
+
+      - name: Il programma installa un server Vanilla
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath .\MineServerManager.exe -ArgumentList '--selftest-e2e','Vanilla','e2e.txt','${{ inputs.versione }}' -PassThru
+          $null = $p.Handle
+          $null = $p.WaitForExit(1500000)
+          Get-Content e2e.txt -Encoding utf8 | Select-Object -Last 15
+          # server n. 1 come lo usa l'utente: RAM scelta, argomenti normali; online-mode=false per il giocatore automatico
+          $ini = Get-Content servers\1.ini | Where-Object { $_ -notmatch '^(RamGB|JvmArgs|AutoRestart)=' }
+          $ini += 'RamGB=${{ inputs.ram }}'; $ini += 'JvmArgs='; $ini += 'AutoRestart=True'
+          Set-Content servers\1.ini $ini
+          Add-Content config.ini 'CheckUpdates=False'
+          $dir = (Get-Content servers\1.ini | Where-Object { $_ -match '^ServerDir=' }) -replace '^ServerDir=',''
+          "ServerDir: $dir"
+          (Get-Content "$dir\server.properties") -replace '^online-mode=.*','online-mode=false' | Set-Content "$dir\server.properties"
+          "SERVERDIR=$dir" >> $env:GITHUB_ENV
+
+      - name: Installa il giocatore automatico (mineflayer)
+        shell: pwsh
+        run: |
+          cd .github\prova-gioco
+          npm init -y | Out-Null
+          npm install mineflayer@4 --no-audit --no-fund 2>&1 | Select-Object -Last 3
+
+      - name: Avvia il programma, entra e gioca
+        shell: pwsh
+        run: |
+          $start = Get-Date
+          $app = Start-Process -FilePath .\MineServerManager.exe -ArgumentList '--startserver' -PassThru
+          # aspetto che il server risponda sulla porta 25565
+          $ok = $false
+          for ($i = 0; $i -lt 120 -and -not $ok; $i++) {
+            Start-Sleep 3
+            try { $c = New-Object Net.Sockets.TcpClient('127.0.0.1', 25565); $c.Close(); $ok = $true } catch {}
+          }
+          if (-not $ok) { Write-Error "Il server non si è acceso"; exit 1 }
+          "Server acceso dopo $([int]((Get-Date)-$start).TotalSeconds) s"
+          Start-Sleep 5
+
+          $cores = [Environment]::ProcessorCount
+          $mon = Start-Job -ScriptBlock {
+            param($cores)
+            $prev = $null; $prevT = Get-Date
+            while ($true) {
+              $j = Get-Process java -ErrorAction SilentlyContinue | Sort-Object WorkingSet64 -Descending | Select-Object -First 1
+              $m = Get-Process MineServerManager -ErrorAction SilentlyContinue
+              $os = Get-CimInstance Win32_OperatingSystem
+              $now = Get-Date
+              $cpu = ''
+              if ($j -and $prev) { $cpu = [math]::Round(($j.TotalProcessorTime - $prev).TotalSeconds / ($now - $prevT).TotalSeconds / $cores * 100) }
+              if ($j) { $prev = $j.TotalProcessorTime }
+              $prevT = $now
+              $line = '{0:HH:mm:ss}  java: {1}  CPU {2}%  RAM java {3} MB   RAM libera PC {4} MB   programma: {5}' -f $now,
+                ($(if ($j) {'acceso'} else {'SPENTO'})), $cpu, ($(if ($j) {[int]($j.WorkingSet64/1MB)} else {0})),
+                [int]($os.FreePhysicalMemory/1KB), ($(if ($m) {'aperto'} else {'CHIUSO'}))
+              $line
+              Start-Sleep 30
+            }
+          } -ArgumentList $cores
+
+          $env:MINUTI = '${{ inputs.minuti }}'
+          $env:VERSIONE = '${{ inputs.versione }}'
+          node .github\prova-gioco\bot.js 2>&1 | Tee-Object -FilePath bot.txt
+          $botExit = $LASTEXITCODE
+
+          Stop-Job $mon; Receive-Job $mon | Tee-Object -FilePath monitor.txt
+          "--- schermata finale ---"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("schermata.png")
+
+          "--- server: righe importanti del log ---"
+          Get-Content "$env:SERVERDIR\logs\latest.log" | Select-String "Can't keep up|ERROR|Exception|Stopping|crash|joined|left" | Select-Object -Last 40
+          "--- programma ancora aperto? ---"
+          if ($app.HasExited) { "NO (codice $($app.ExitCode))" } else { "sì" }
+          "--- errori di Windows durante la prova (registro Sistema e Applicazione) ---"
+          Get-WinEvent -FilterHashtable @{LogName='System','Application'; Level=1,2; StartTime=$start} -ErrorAction SilentlyContinue |
+            Select-Object TimeCreated, ProviderName, Id, @{n='Messaggio';e={($_.Message -split "`n")[0]}} | Format-Table -AutoSize -Wrap | Out-String -Width 220
+          Copy-Item "$env:SERVERDIR\logs\latest.log" server-latest.log -ErrorAction SilentlyContinue
+          try { Stop-Process -Id $app.Id -ErrorAction SilentlyContinue } catch {}
+          exit $botExit
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-gioco
+          path: |
+            bot.txt
+            monitor.txt
+            schermata.png
+            server-latest.log
+            e2e.txt
