@@ -54,7 +54,7 @@ Rispondi in italiano, semplice e conciso.
   spento/pausa → Risparmio di energia (ricreato se il sistema modificato l'ha tolto, fallback Bilanciato). GUID salvati in config.ini,
   sospensione/ibernazione a 0 su entrambi, piano originale rimesso alla chiusura (`PowerOriginalGuid`).
   Pausa = Risparmio di energia se `SaverWhenPaused` (opzione nella scheda 8, predefinita sì). `CheckPowerPlan` ogni 2 min
-  rimette il piano giusto se qualcuno lo ha cambiato. Niente istruzioni sul router: l'utente usa playit.gg.
+  rimette il piano giusto se qualcuno lo ha cambiato. Ora l'utente NON usa playit (lag senza Premium): usa il suo IP con No-IP (DDNS) + porta aperta sul router.
   Il piano automatico vale SOLO con la Modalità server dedicato attiva (`PowerAutoActive` = AutoPowerPlan && BoostEnabled):
   la casella è grigia senza; spegnendo la modalità dedicata si rimette il piano di prima (richiesta dell'utente).
 - `Customize.cs` scheda Personalizza: `McText` (codici "&" → "§" o componenti JSON per tellraw, accettati anche dalle
