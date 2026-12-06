@@ -706,6 +706,14 @@ namespace MineServer
         void RestartSlot(ServerSlot s)
         {
             if (!s.Cfg.Installed) return;
+            // in pausa (o spento) "Riavvia" = accendi: prima si libera la porta tenuta dalla pausa,
+            // altrimenti il server non riesce ad aprirla, crasha e il riavvio automatico lo ripete all'infinito
+            if (s.Sleeping || !s.Proc.IsRunning)
+            {
+                if (s.Sleeping) s.Add("[Pausa] Riavvio richiesto: esco dalla pausa e accendo il server.");
+                StartSlot(s, false);
+                return;
+            }
             if (s == cur)
             {
                 lblState.Text = "● Riavvio in corso...";
@@ -4068,6 +4076,17 @@ namespace MineServer
         /// <summary>Chiamato a ogni avvio del server (anche dopo crash o riavvio programmato).</summary>
         void OnServerStarted(ServerSlot sl, int pid)
         {
+            // sicurezza: se il server riparte (es. riavvio automatico) mentre è segnato "in pausa", la pausa lascia la porta
+            if (sl.Sleeping)
+                UI(() =>
+                {
+                    if (!sl.Sleeping) return;
+                    sl.Sleeping = false;
+                    try { sl.Wake.Stop(); } catch { }
+                    sl.Add("[Pausa] Il server si è acceso: pausa terminata.");
+                    if (sl == cur) UpdateState();
+                    RefreshServerList();
+                });
             sl.GreetStart = true;
             ApplyPriority(sl, pid);
         }
