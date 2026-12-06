@@ -3701,7 +3701,7 @@ namespace MineServer
             chkServices.AutoSize = true;
             lblBoost = W(gC, "", 15, 142);
             lblBoost.Font = new Font(Font, FontStyle.Bold);
-            var lb = W(gC, "Abbassa CPU, disco e RAM di tutti gli altri processi e dà ai server la precedenza su disco e RAM. " +
+            var lb = W(gC, "Abbassa CPU, disco e RAM degli altri programmi (i servizi di Windows solo con la spunta sopra) e dà ai server la precedenza. " +
                            "Si riapplica ogni 30 secondi ai programmi nuovi; non tocca mai i processi vitali di Windows né Gestione attività. " +
                            "Spegnendola tutto torna com'era.", 15, 188);
             lb.ForeColor = Color.DimGray;
