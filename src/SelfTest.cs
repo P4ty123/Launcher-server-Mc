@@ -629,6 +629,39 @@ namespace MineServer
                            all.Contains("MineServer TCP 12458") && all.Contains("protocol=UDP localport=19132") && !all.Contains("protocol=UDP localport=25565");
                 });
 
+                Check("Importa mondo: legge level.dat, confronta versioni, copia e rinomina il mondo vecchio", () =>
+                {
+                    string d = TempDir();
+                    string src = Path.Combine(d, "saves", "Mio");
+                    Directory.CreateDirectory(Path.Combine(src, "region"));
+                    File.WriteAllText(Path.Combine(src, "region", "r.0.0.mca"), "x");
+                    File.WriteAllText(Path.Combine(src, "session.lock"), "x");
+                    var ms = new MemoryStream();
+                    Action<byte> b1 = x => ms.WriteByte(x);
+                    Action<string> str = x => { var bs = Encoding.UTF8.GetBytes(x); b1((byte)(bs.Length >> 8)); b1((byte)bs.Length); ms.Write(bs, 0, bs.Length); };
+                    Action<byte, string> tag = (t, n) => { b1(t); str(n); };
+                    tag(10, ""); tag(10, "Data");
+                    tag(8, "LevelName"); str("Il mio mondo");
+                    tag(3, "DataVersion"); b1(0); b1(0); b1(0x0D); b1(0x89);
+                    tag(4, "Time"); for (int i = 0; i < 8; i++) b1(0);
+                    tag(9, "ServerBrands"); b1(8); b1(0); b1(0); b1(0); b1(1); str("vanilla");
+                    tag(10, "Version"); tag(8, "Name"); str("1.20.1"); b1(0);
+                    b1(0); b1(0);
+                    using (var fs = File.Create(Path.Combine(src, "level.dat")))
+                    using (var gz = new System.IO.Compression.GZipStream(fs, System.IO.Compression.CompressionMode.Compress))
+                        ms.WriteTo(gz);
+                    string found = WorldImport.FindWorldFolder(Path.Combine(d, "saves"));
+                    var w = WorldImport.Read(found);
+                    string srv = Path.Combine(d, "server");
+                    Directory.CreateDirectory(Path.Combine(srv, "world"));
+                    string old = WorldImport.Install(w, srv, "world", false, x => { });
+                    Log("         " + w.Name + " | " + w.Version + " | " + w.DataVersion + " | vecchio: " + Path.GetFileName(old));
+                    return found == src && w.Name == "Il mio mondo" && w.Version == "1.20.1" && w.DataVersion == 3465 && !w.Forge &&
+                           WorldImport.Compare("1.20.1", "1.21.1") == -1 && WorldImport.Compare("26.3", "1.21.11") == 1 && WorldImport.Compare("1.21", "1.21.0") == 0 &&
+                           File.Exists(Path.Combine(srv, "world", "region", "r.0.0.mca")) && !File.Exists(Path.Combine(srv, "world", "session.lock")) &&
+                           old != null && Directory.Exists(old) && File.Exists(Path.Combine(src, "level.dat"));
+                });
+
                 Check("Firewall vero: apre una porta di prova, la vede aperta, la richiude", () =>
                 {
                     if (!PriorityManager.IsAdmin()) { Log("         (saltato: serve amministratore)"); return true; }
