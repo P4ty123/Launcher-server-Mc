@@ -248,7 +248,11 @@ namespace MineServer
         public string PowerOriginalGuid = "";   // piano che c'era prima, rimesso alla chiusura
         public bool StaggerStart = true;        // all'accensione del PC: un server alla volta
         public bool TempAlert = true;
-        public bool KeepAwake = true;           // niente sospensione del PC finché un server è acceso o in pausa           // avviso se il processore supera 90 °C
+        public bool KeepAwake = true;
+        public bool SaveAllEnabled = false;     // salva il mondo (save-all) di tutti i server accesi agli orari SaveAllTimes
+        public string SaveAllTimes = "08:00, 14:00, 20:00";
+        public bool BackupAllEnabled = false;   // backup .zip di tutti i server (accesi, in pausa o spenti) alle BackupAllTime
+        public string BackupAllTime = "05:00";           // niente sospensione del PC finché un server è acceso o in pausa           // avviso se il processore supera 90 °C
         public bool SaverWhenPaused = true;     // "Risparmio di energia" anche quando i server sono solo in pausa
         public string ThemeMode = "auto";       // modalità notte: auto (come Windows), light, dark
         public string PlayitRegion = "global";  // regione dei tunnel playit (diversa da global = solo Premium)
@@ -283,6 +287,10 @@ namespace MineServer
             g.SaverWhenPaused = Ini.B(d, "SaverWhenPaused", g.SaverWhenPaused);
             g.TempAlert = Ini.B(d, "TempAlert", g.TempAlert);
             g.KeepAwake = Ini.B(d, "KeepAwake", g.KeepAwake);
+            g.SaveAllEnabled = Ini.B(d, "SaveAllEnabled", g.SaveAllEnabled);
+            g.SaveAllTimes = Ini.S(d, "SaveAllTimes", g.SaveAllTimes);
+            g.BackupAllEnabled = Ini.B(d, "BackupAllEnabled", g.BackupAllEnabled);
+            g.BackupAllTime = Ini.S(d, "BackupAllTime", g.BackupAllTime);
             g.ThemeMode = Ini.S(d, "ThemeMode", g.ThemeMode);
             g.PlayitRegion = Ini.S(d, "PlayitRegion", g.PlayitRegion);
             if (Array.IndexOf(PlayitAgent.RegionKeys, g.PlayitRegion) < 0) g.PlayitRegion = "global";
@@ -359,6 +367,10 @@ namespace MineServer
                 sb.AppendLine("SaverWhenPaused=" + SaverWhenPaused);
                 sb.AppendLine("TempAlert=" + TempAlert);
                 sb.AppendLine("KeepAwake=" + KeepAwake);
+                sb.AppendLine("SaveAllEnabled=" + SaveAllEnabled);
+                sb.AppendLine("SaveAllTimes=" + SaveAllTimes);
+                sb.AppendLine("BackupAllEnabled=" + BackupAllEnabled);
+                sb.AppendLine("BackupAllTime=" + BackupAllTime);
                 sb.AppendLine("ThemeMode=" + ThemeMode);
                 sb.AppendLine("PlayitRegion=" + PlayitRegion);
                 Ini.Write(FilePath, sb);

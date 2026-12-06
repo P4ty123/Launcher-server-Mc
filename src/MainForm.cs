@@ -3432,9 +3432,43 @@ namespace MineServer
             };
             numIdle.ValueChanged += (s, e) => { if (loadingServer) return; cfg.IdleMinutes = (int)numIdle.Value; cfg.Save(); };
 
+            var gA = new GroupBox();
+            gA.Text = "Tutti i server insieme  (vale per ogni server dell'elenco, anche se è acceso)";
+            Put(p, gA, 12, 196, 800, 112);
+            var chkSaveAll = Chk(gA, "Salva il mondo di tutti i server accesi alle", 15, 24, gcfg.SaveAllEnabled);
+            var txtSaveAll = Put(gA, new TextBox(), 300, 22, 190, 0);
+            txtSaveAll.Text = gcfg.SaveAllTimes;
+            var lsa = Lbl(gA, "più orari separati da virgola; veloce, senza copia", 500, 24);
+            lsa.ForeColor = Color.DimGray;
+            var chkBackupAll = Chk(gA, "Backup di tutti i server ogni giorno alle", 15, 54, gcfg.BackupAllEnabled);
+            var dtBackupAll = Put(gA, TimePicker(TimeOf(gcfg.BackupAllTime)), 300, 52, 70, 0);
+            var lba = Lbl(gA, "accesi, in pausa o spenti, uno alla volta", 380, 54);
+            lba.ForeColor = Color.DimGray;
+            var lAll = Lbl(gA, "", 15, 84);
+            lAll.ForeColor = Color.DimGray;
+            Action showAll = () =>
+            {
+                var t = ParseTimes(gcfg.SaveAllTimes);
+                lAll.Text = (gcfg.SaveAllEnabled ? (t.Count > 0 ? "Salvataggio alle " + string.Join(", ", t) + ". " : "Scrivi almeno un orario (es. 14:00). ") : "") +
+                            (gcfg.BackupAllEnabled ? "Backup di tutti alle " + gcfg.BackupAllTime + " (si conservano gli ultimi, come scelto qui sotto per ogni server)." : "");
+            };
+            showAll();
+            chkSaveAll.CheckedChanged += (s, e) => { gcfg.SaveAllEnabled = chkSaveAll.Checked; gcfg.Save(); showAll(); };
+            txtSaveAll.Leave += (s, e) =>
+            {
+                var t = ParseTimes(txtSaveAll.Text);
+                if (t.Count > 0) txtSaveAll.Text = string.Join(", ", t);
+                gcfg.SaveAllTimes = txtSaveAll.Text.Trim();
+                gcfg.Save();
+                showAll();
+            };
+            txtSaveAll.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; chkSaveAll.Focus(); } };
+            chkBackupAll.CheckedChanged += (s, e) => { gcfg.BackupAllEnabled = chkBackupAll.Checked; gcfg.Save(); showAll(); };
+            dtBackupAll.ValueChanged += (s, e) => { gcfg.BackupAllTime = dtBackupAll.Value.ToString("HH:mm"); gcfg.Save(); showAll(); };
+
             var g3 = new GroupBox();
-            g3.Text = "Backup del mondo";
-            Put(p, g3, 12, 196, 800, 300);
+            g3.Text = "Backup del mondo  (solo il server scelto in alto)";
+            Put(p, g3, 12, 316, 800, 300);
             chkBackup = Chk(g3, "Backup automatico ogni giorno alle", 15, 24, cfg.BackupEnabled);
             dtBackup = Put(g3, TimePicker(TimeOf(cfg.BackupTime)), 265, 22, 70, 0);
             Lbl(g3, "conserva gli ultimi", 345, 24);
@@ -3471,9 +3505,9 @@ namespace MineServer
             {
                 int w = p.ClientSize.Width, h = p.ClientSize.Height;
                 if (w < 300 || h < 300) return;
-                g1.Width = w - 24; g2.Width = w - 24; g3.Width = w - 24;
+                g1.Width = w - 24; g2.Width = w - 24; g3.Width = w - 24; gA.Width = w - 24;
                 lblIdle.MaximumSize = new Size(Math.Max(200, g2.Width - 30), 0);
-                g3.Height = Math.Max(220, h - 196 - 12);
+                g3.Height = Math.Max(220, h - 316 - 12);
                 lbBackups.Size = new Size(g3.Width - 30, g3.Height - 94 - 14);
             });
         }
@@ -4450,6 +4484,7 @@ namespace MineServer
             if (hm == lastMinute) return;
             lastMinute = hm;
             foreach (var sl in slots.ToList()) Schedule(sl, hm);
+            ScheduleAll(hm);
         }
 
         static string MinusMinutes(string hhmm, int min)
@@ -4458,11 +4493,62 @@ namespace MineServer
             return t.ToString("HH:mm");
         }
 
+        /// <summary>"8:00, 14:00 e 20" -> ["08:00", "14:00", "20:00"] (orari validi, senza doppioni, in ordine).</summary>
+        internal static List<string> ParseTimes(string text)
+        {
+            var res = new List<string>();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text ?? "", @"(\d{1,2})(?:[:.](\d{2}))?"))
+            {
+                int h = int.Parse(m.Groups[1].Value), mi = m.Groups[2].Success ? int.Parse(m.Groups[2].Value) : 0;
+                if (h > 23 || mi > 59) continue;
+                string t = h.ToString("00") + ":" + mi.ToString("00");
+                if (!res.Contains(t)) res.Add(t);
+            }
+            res.Sort(StringComparer.Ordinal);
+            return res;
+        }
+
+        /// <summary>Orari validi per tutti i server: salvataggio del mondo e backup di tutti.</summary>
+        void ScheduleAll(string hm)
+        {
+            if (gcfg.SaveAllEnabled && ParseTimes(gcfg.SaveAllTimes).Contains(hm))
+                foreach (var sl in slots.Where(x => x.Proc.IsRunning && !x.Proc.StopRequested && !x.BackupRunning))
+                {
+                    sl.Proc.SendCommand("save-all");
+                    sl.Add("[Manager] Salvataggio programmato del mondo (save-all).");
+                }
+            if (gcfg.BackupAllEnabled && hm == gcfg.BackupAllTime) RunBackupAll();
+        }
+
+        /// <summary>Backup .zip di tutti i server installati, uno alla volta (così il PC non si siede).</summary>
+        void RunBackupAll()
+        {
+            var list = slots.Where(x => x.Cfg.Installed).ToList();
+            Task.Run(() =>
+            {
+                foreach (var sl in list)
+                {
+                    if (sl.BackupRunning) continue;
+                    sl.BackupRunning = true;
+                    sl.Add("[Backup] Backup programmato di tutti i server: tocca a questo.");
+                    try
+                    {
+                        string path = Backup.Run(sl.Cfg, sl.Proc, s => sl.Add("[Backup] " + s));
+                        sl.Add("[Backup] Completato: " + Path.GetFileName(path) + " (" + FmtSize(new FileInfo(path).Length) + ")");
+                    }
+                    catch (Exception ex) { sl.Add("[Backup] Errore: " + ex.Message); }
+                    finally { sl.BackupRunning = false; }
+                }
+                UI(RefreshBackups);
+            });
+        }
+
         void Schedule(ServerSlot sl, string hm)
         {
             var c = sl.Cfg;
             if (!c.Installed) return;
-            if (c.BackupEnabled && hm == c.BackupTime) RunBackup(sl, true);
+            bool allNow = gcfg.BackupAllEnabled && hm == gcfg.BackupAllTime;   // lo fa già il backup di tutti
+            if (c.BackupEnabled && hm == c.BackupTime && !allNow) RunBackup(sl, true);
             if (c.DailyRestart && sl.Proc.IsRunning)
             {
                 if (hm == MinusMinutes(c.RestartTime, 5)) sl.Proc.SendCommand("say Il server si riavvierà tra 5 minuti.");

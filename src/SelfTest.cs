@@ -629,6 +629,13 @@ namespace MineServer
                            all.Contains("MineServer TCP 12458") && all.Contains("protocol=UDP localport=19132") && !all.Contains("protocol=UDP localport=25565");
                 });
 
+                Check("Orari del salvataggio di tutti i server", () =>
+                {
+                    var t = MainForm.ParseTimes("20, 8:00, 14.30 e 25:00, 08:00, 7:99");
+                    Log("         " + string.Join(" | ", t));
+                    return string.Join(",", t) == "08:00,14:30,20:00" && MainForm.ParseTimes("").Count == 0;
+                });
+
                 Check("Importa mondo: legge level.dat, confronta versioni, copia e rinomina il mondo vecchio", () =>
                 {
                     string d = TempDir();
