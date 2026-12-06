@@ -48,6 +48,7 @@ namespace MineServer
         // Console
         Label lblState, lblStats;
         DateTime tempAlertAt = DateTime.MinValue;
+        CheckBox chkKeepAwake;
         Button btnStart, btnStop, btnRestart;
         TextBox txtLog, txtCmd;
         CheckBox chkAutoRestart;
@@ -3651,14 +3652,17 @@ namespace MineServer
 
             var gE = new GroupBox();
             gE.Text = "Windows  (una volta sola, chiede i permessi di amministratore)";
-            Put(p, gE, 464, 166, 440, 104);
+            Put(p, gE, 464, 166, 440, 132);
             chkPower = Chk(gE, "Niente sospensione né ibernazione (il PC resta raggiungibile)", 15, 22, true);
             chkFirewall = Chk(gE, "Apri nel firewall le porte di tutti i server", 15, 46, true);
             Btn(gE, "Applica", 15, 70, 120, (s, e) => ApplyTweaks());
+            chkKeepAwake = Chk(gE, "Non far sospendere il PC finché un server è acceso o in pausa", 15, 104, gcfg.KeepAwake);
+            chkKeepAwake.CheckedChanged += (s, e) => { gcfg.KeepAwake = chkKeepAwake.Checked; gcfg.Save(); UpdateKeepAwake(); };
+            themeTip.SetToolTip(chkKeepAwake, "Vale anche senza 'Applica' e senza permessi di amministratore. Quando tutti i server sono spenti, il PC può di nuovo sospendersi.");
 
             var gF = new GroupBox();
             gF.Text = "Avvio con Windows";
-            Put(p, gF, 464, 278, 440, 132);
+            Put(p, gF, 464, 306, 440, 132);
             chkAutostartWin = Chk(gF, "Apri il programma all'accensione del PC (nascosto)", 15, 22, SystemTweaks.IsAutostart());
             var la = W(gF, "Accende da solo i server con la spunta nella scheda 0. I miei server.", 35, 44);
             la.ForeColor = Color.DimGray;
@@ -3675,7 +3679,7 @@ namespace MineServer
 
             var gG = new GroupBox();
             gG.Text = "Programma";
-            Put(p, gG, 464, 418, 440, 124);
+            Put(p, gG, 464, 446, 440, 124);
             Lbl(gG, "Versione " + AppInfo.Version, 15, 24);
             btnUpdate = Btn(gG, "Cerca aggiornamenti", 120, 20, 170, (s, e) => OnUpdateClick());
             chkAutoUpdate = Chk(gG, "Controlla all'avvio", 300, 24, gcfg.CheckUpdates);
@@ -4322,6 +4326,7 @@ namespace MineServer
             base.OnLoad(e);
             ApplyTheme();
             Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnWindowsThemeChanged;
+            Microsoft.Win32.SystemEvents.PowerModeChanged += OnPowerModeChanged;
             RefreshAll();
             LayoutAll();
             LoadVersions();
@@ -4375,12 +4380,49 @@ namespace MineServer
             }
         }
 
+        // ------------------------------------------------------------ sospensione del PC
+
+        /// <summary>Finché un server è acceso o in pausa, chiede a Windows di non sospendere il PC
+        /// (altrimenti gli amici non lo trovano e la pausa non può riaccenderlo). Non cambia le impostazioni di Windows.</summary>
+        void UpdateKeepAwake()
+        {
+            bool need = gcfg.KeepAwake && slots.Any(x => x.IsRunning || x.Sleeping);
+            NativeAwake.Set(need);
+        }
+
+        /// <summary>Dopo una sospensione: i server in pausa si rimettono in ascolto, così chi entra li riaccende.</summary>
+        void OnPowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+        {
+            if (e.Mode != Microsoft.Win32.PowerModes.Resume) return;
+            Task.Run(() =>
+            {
+                System.Threading.Thread.Sleep(8000);   // la rete torna su dopo qualche secondo
+                UI(() =>
+                {
+                    foreach (var s in slots.ToList())
+                    {
+                        if (s.Sleeping && !s.Proc.IsRunning)
+                        {
+                            try { s.Wake.Stop(); } catch { }
+                            s.Add("[Pausa] PC riattivato dopo la sospensione: il server resta in pausa e si riaccende appena qualcuno entra.");
+                            StartWakeListener(s);
+                        }
+                        else if (s.Proc.IsRunning)
+                            s.Add("[Manager] PC riattivato dopo la sospensione: il server è rimasto acceso.");
+                    }
+                    UpdateState();
+                    RefreshServerList();
+                });
+            });
+        }
+
         void OnTick()
         {
             FlushLog();
             tickCount++;
             if (tickCount % 4 != 0) return;
             UpdateStats();
+            UpdateKeepAwake();
             if (gcfg.BoostEnabled && tickCount % 120 == 0) RunBoostPass(false);
             if (tickCount % 120 == 0) foreach (var sl in slots.ToList()) CheckIdle(sl);   // ogni 30 secondi
             if (tickCount % 480 == 0) CheckPowerPlan();
@@ -4448,6 +4490,8 @@ namespace MineServer
             }
             timer.Stop();
             Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnWindowsThemeChanged;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            NativeAwake.Release();
             foreach (var sl in slots)
             {
                 sl.Sleeping = false;
