@@ -90,6 +90,7 @@ namespace MineServer
         public bool AikarFlags = true;          // flag consigliati per Minecraft
         public bool IdleSleep = false;          // spegne il server quando è vuoto e lo riaccende quando qualcuno entra
         public int IdleMinutes = 15;
+        public bool BackupOnPause = false;      // backup del mondo ogni volta che il server va in pausa
         // Personalizza (testi con i colori "&")
         public string WelcomeMsg = DefWelcome;
         public string LeaveMsg = "";
@@ -159,6 +160,7 @@ namespace MineServer
             JvmArgs = Ini.S(d, "JvmArgs", JvmArgs);
             AikarFlags = Ini.B(d, "AikarFlags", AikarFlags);
             IdleSleep = Ini.B(d, "IdleSleep", IdleSleep);
+            BackupOnPause = Ini.B(d, "BackupOnPause", BackupOnPause);
             IdleMinutes = Math.Max(1, Math.Min(240, Ini.I(d, "IdleMinutes", IdleMinutes)));
             WelcomeMsg = Ini.S(d, "WelcomeMsg", WelcomeMsg);
             LeaveMsg = Ini.S(d, "LeaveMsg", LeaveMsg);
@@ -214,6 +216,7 @@ namespace MineServer
                 sb.AppendLine("JvmArgs=" + Ini.OneLine(JvmArgs));
                 sb.AppendLine("AikarFlags=" + AikarFlags);
                 sb.AppendLine("IdleSleep=" + IdleSleep);
+                sb.AppendLine("BackupOnPause=" + BackupOnPause);
                 sb.AppendLine("IdleMinutes=" + IdleMinutes);
                 sb.AppendLine("WelcomeMsg=" + Ini.OneLine(WelcomeMsg));
                 sb.AppendLine("LeaveMsg=" + Ini.OneLine(LeaveMsg));

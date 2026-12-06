@@ -99,7 +99,7 @@ namespace MineServer
         // Pausa automatica e piani energetici
         readonly object powerLock = new object();
         string powerNow;
-        CheckBox chkIdle, chkPowerAuto, chkSaverPause;
+        CheckBox chkIdle, chkPowerAuto, chkSaverPause, chkBackupPause;
         Label lblPowerNeedsBoost;
         NumericUpDown numIdle;
         Label lblIdle;
@@ -1970,7 +1970,16 @@ namespace MineServer
             Task.Run(() =>
             {
                 s.Proc.Stop();
-                UI(() => StartWakeListener(s));
+                UI(() =>
+                {
+                    StartWakeListener(s);
+                    // backup a server spento: chi entra intanto aspetta la fine (vedi WakeUp)
+                    if (s.Cfg.BackupOnPause && s.Sleeping && !s.Proc.IsRunning)
+                    {
+                        s.Add("[Pausa] Backup del mondo prima di restare in pausa.");
+                        RunBackup(s, true);
+                    }
+                });
             });
         }
 
@@ -2004,6 +2013,8 @@ namespace MineServer
             Task.Run(() =>
             {
                 System.Threading.Thread.Sleep(1500);   // lascio a Windows il tempo di liberare la porta
+                if (s.BackupRunning) s.Add("[Pausa] Aspetto che finisca il backup, poi riaccendo.");
+                for (int i = 0; i < 1200 && s.BackupRunning; i++) System.Threading.Thread.Sleep(500);   // max 10 minuti
                 UI(() => { if (s.Sleeping) StartSlot(s, true); });
             });
         }
@@ -2443,6 +2454,7 @@ namespace MineServer
                 chkRestart.Checked = cfg.DailyRestart;
                 dtRestart.Value = TimeOf(cfg.RestartTime);
                 chkIdle.Checked = cfg.IdleSleep;
+                chkBackupPause.Checked = cfg.BackupOnPause;
                 numIdle.Value = Math.Max(numIdle.Minimum, Math.Min(numIdle.Maximum, cfg.IdleMinutes));
                 int ti = Array.IndexOf(Installer.Types, cfg.ServerType);
                 cbType.SelectedIndex = ti < 0 ? 1 : ti;
@@ -3411,7 +3423,7 @@ namespace MineServer
 
             var g2 = new GroupBox();
             g2.Text = "Pausa automatica quando il server è vuoto";
-            Put(p, g2, 12, 102, 800, 86);
+            Put(p, g2, 12, 102, 800, 114);
             chkIdle = Chk(g2, "Metti in pausa il server quando è vuoto da", 15, 24, cfg.IdleSleep);
             numIdle = new NumericUpDown();
             numIdle.Minimum = 1;
@@ -3420,7 +3432,12 @@ namespace MineServer
             Put(g2, numIdle, 300, 24, 55, 0);
             Lbl(g2, "minuti", 360, 24);
             lblIdle = LblW(g2, "Chi prova a entrare lo riaccende da solo (circa un minuto). I testi si cambiano nella scheda 7. Personalizza, " +
-                               "il piano energetico nella scheda 8. PC e programma.", 15, 52, 770);
+                               "il piano energetico nella scheda 8. PC e programma.", 15, 80, 770);
+            chkBackupPause = Chk(g2, "Fai un backup del mondo ogni volta che il server va in pausa", 15, 52, cfg.BackupOnPause);
+            chkBackupPause.AutoSize = true;
+            var lbp = Lbl(g2, "a server già spento: nessun lag", 440, 54);
+            lbp.ForeColor = Color.DimGray;
+            chkBackupPause.CheckedChanged += (s, e) => { if (loadingServer) return; cfg.BackupOnPause = chkBackupPause.Checked; cfg.Save(); };
             lblIdle.ForeColor = Color.DimGray;
             chkIdle.CheckedChanged += (s, e) =>
             {
@@ -3434,7 +3451,7 @@ namespace MineServer
 
             var gA = new GroupBox();
             gA.Text = "Tutti i server insieme  (vale per ogni server dell'elenco, anche se è acceso)";
-            Put(p, gA, 12, 196, 800, 170);
+            Put(p, gA, 12, 224, 800, 170);
             var chkSaveAll = Chk(gA, "Salva il mondo di tutti i server accesi alle", 15, 24, gcfg.SaveAllEnabled);
             var txtSaveAll = Put(gA, new TextBox(), 300, 22, 190, 0);
             txtSaveAll.Text = gcfg.SaveAllTimes;
@@ -3491,7 +3508,7 @@ namespace MineServer
 
             var g3 = new GroupBox();
             g3.Text = "Backup del mondo  (solo il server scelto in alto)";
-            Put(p, g3, 12, 374, 800, 300);
+            Put(p, g3, 12, 402, 800, 300);
             chkBackup = Chk(g3, "Backup automatico ogni giorno alle", 15, 24, cfg.BackupEnabled);
             dtBackup = Put(g3, TimePicker(TimeOf(cfg.BackupTime)), 265, 22, 70, 0);
             Lbl(g3, "conserva gli ultimi", 345, 24);
@@ -3530,7 +3547,7 @@ namespace MineServer
                 if (w < 300 || h < 300) return;
                 g1.Width = w - 24; g2.Width = w - 24; g3.Width = w - 24; gA.Width = w - 24;
                 lblIdle.MaximumSize = new Size(Math.Max(200, g2.Width - 30), 0);
-                g3.Height = Math.Max(220, h - 374 - 12);
+                g3.Height = Math.Max(220, h - 402 - 12);
                 lbBackups.Size = new Size(g3.Width - 30, g3.Height - 94 - 14);
             });
         }
