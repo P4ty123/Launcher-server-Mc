@@ -137,8 +137,6 @@ namespace MineServer
         /// <summary>Con più server: apre le porte di tutti (es. "25565,25566").</summary>
         public static string ApplyElevated(bool power, bool firewall, IList<int> javaPorts, IList<int> bedrockPorts)
         {
-            string port = string.Join(",", javaPorts.Distinct());
-            string bport = string.Join(",", bedrockPorts.Distinct());
             var sb = new StringBuilder();
             if (power)
             {
@@ -149,15 +147,102 @@ namespace MineServer
                 sb.AppendLine("powercfg -change -monitor-timeout-ac 10");
                 sb.AppendLine("powercfg -h off");
             }
-            if (firewall)
-            {
-                foreach (var n in new[] { "Minecraft Server TCP", "Minecraft Server UDP", "Minecraft Bedrock (Geyser)" })
-                    sb.AppendLine("netsh advfirewall firewall delete rule name=\"" + n + "\" >nul 2>&1");
-                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Server TCP\" dir=in action=allow protocol=TCP localport=" + port);
-                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Server UDP\" dir=in action=allow protocol=UDP localport=" + port);
-                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Bedrock (Geyser)\" dir=in action=allow protocol=UDP localport=" + bport);
-            }
+            if (firewall) sb.Append(FirewallScript(javaPorts, bedrockPorts));
             return RunElevatedBat(sb.ToString());
+        }
+
+        /// <summary>Apre nel firewall SOLO le porte dei server: Java in TCP (Minecraft Java non usa UDP), Bedrock in UDP
+        /// solo per i server con Geyser. Le regole vecchie del programma vengono rifatte da capo.</summary>
+        public static string FirewallScript(IList<int> javaPorts, IList<int> bedrockPorts)
+        {
+            var sb = new StringBuilder();
+            foreach (var n in new[] { "Minecraft Server TCP", "Minecraft Server UDP", "Minecraft Bedrock (Geyser)" })
+                sb.AppendLine("netsh advfirewall firewall delete rule name=\"" + n + "\" >nul 2>&1");
+            if (javaPorts.Count > 0)
+                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Server TCP\" dir=in action=allow protocol=TCP localport=" +
+                              string.Join(",", javaPorts.Distinct()));
+            if (bedrockPorts != null && bedrockPorts.Count > 0)
+                sb.AppendLine("netsh advfirewall firewall add rule name=\"Minecraft Bedrock (Geyser)\" dir=in action=allow protocol=UDP localport=" +
+                              string.Join(",", bedrockPorts.Distinct()));
+            return sb.ToString();
+        }
+
+        public static string OpenFirewall(IList<int> javaPorts, IList<int> bedrockPorts)
+        {
+            return RunElevatedBat(FirewallScript(javaPorts, bedrockPorts));
+        }
+
+        // ------------------------------------------------------------ stato del firewall (senza permessi di amministratore)
+
+        const string FwKey = @"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
+
+        /// <summary>true = firewall acceso (almeno un profilo), false = spento del tutto, null = non si sa.</summary>
+        public static bool? FirewallOn()
+        {
+            try
+            {
+                bool any = false, known = false;
+                foreach (var prof in new[] { "StandardProfile", "PublicProfile", "DomainProfile" })
+                    using (var k = Registry.LocalMachine.OpenSubKey(FwKey + "\\" + prof))
+                    {
+                        if (k == null) continue;
+                        object v = k.GetValue("EnableFirewall");
+                        if (v == null) continue;
+                        known = true;
+                        if (Convert.ToInt32(v) != 0) any = true;
+                    }
+                // servizio del firewall disattivato (succede sui Windows "alleggeriti")
+                using (var s = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\mpssvc"))
+                    if (s != null && Convert.ToInt32(s.GetValue("Start", 2)) == 4) return false;
+                return known ? (bool?)any : null;
+            }
+            catch { return null; }
+        }
+
+        /// <summary>C'è una regola in entrata attiva che lascia passare questa porta (protocollo 6 = TCP, 17 = UDP)?</summary>
+        public static bool PortAllowed(int port, bool tcp)
+        {
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(FwKey + "\\FirewallRules"))
+                {
+                    if (k == null) return false;
+                    foreach (var name in k.GetValueNames())
+                        if (RuleAllows(k.GetValue(name) as string, port, tcp)) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        /// <summary>Legge una regola nel formato del registro: "v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=25565|Name=...|".</summary>
+        public static bool RuleAllows(string rule, int port, bool tcp)
+        {
+            if (string.IsNullOrEmpty(rule)) return false;
+            var f = rule.Split('|');
+            Func<string, string> get = key =>
+            {
+                foreach (var x in f) if (x.StartsWith(key + "=", StringComparison.OrdinalIgnoreCase)) return x.Substring(key.Length + 1);
+                return null;
+            };
+            if (!string.Equals(get("Action"), "Allow", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(get("Active"), "TRUE", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(get("Dir"), "In", StringComparison.OrdinalIgnoreCase)) return false;
+            if (get("App") != null || get("Svc") != null || get("RA4") != null || get("RA6") != null || get("LA4") != null) return false;
+            string proto = get("Protocol");
+            if (proto != (tcp ? "6" : "17")) return false;
+            foreach (var x in f)
+            {
+                if (!x.StartsWith("LPort=", StringComparison.OrdinalIgnoreCase)) continue;
+                foreach (var part in x.Substring(6).Split(','))
+                {
+                    var r = part.Split('-');
+                    int a, b;
+                    if (r.Length == 1 && int.TryParse(r[0], out a) && a == port) return true;
+                    if (r.Length == 2 && int.TryParse(r[0], out a) && int.TryParse(r[1], out b) && port >= a && port <= b) return true;
+                }
+            }
+            return false;
         }
 
         // ------------------------------------------------------------ rete

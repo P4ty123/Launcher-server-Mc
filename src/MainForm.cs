@@ -81,7 +81,7 @@ namespace MineServer
         ComboBox cbRegion;
         Label lblRegion;
         bool regionLoading;
-        Button btnShowIp;
+        Button btnShowIp, btnFirewall;
         GroupBox gLan, gWhitelist;
         CheckBox chkAutostartAdmin, chkAutoUpdate;
         Label lblUpdate;
@@ -1048,12 +1048,17 @@ namespace MineServer
                 string v = r.Cells[1].Value == null ? "" : r.Cells[1].Value.ToString();
                 list.Add(new KeyValuePair<string, string>(k, v));
             }
+            int oldPort = ServerTools.JavaPort(cfg);
             try
             {
                 Props.Write(cfg.ServerDir, list);
                 Msg(server.IsRunning ? "Salvato! Riavvia il server per applicare le modifiche." : "Salvato!");
             }
-            catch (Exception ex) { Msg("Errore nel salvataggio: " + ex.Message); }
+            catch (Exception ex) { Msg("Errore nel salvataggio: " + ex.Message); return; }
+            int newPort = ServerTools.JavaPort(cfg);
+            if (newPort != oldPort && SystemTweaks.FirewallOn() == true && !SystemTweaks.PortAllowed(newPort, true) &&
+                Ask("Hai cambiato la porta in " + newPort + ": nel firewall di Windows è chiusa.\nLa apro adesso? (Chiede il permesso di amministratore.)"))
+                OpenFirewallPorts(false);
         }
 
         // ================================================================== 4. MOD / PLUGIN
@@ -1353,6 +1358,7 @@ namespace MineServer
         {
             if (lblIps == null) return;
             var sb = new StringBuilder();
+            bool? fwOn = SystemTweaks.FirewallOn();
             foreach (var sl in slots)
             {
                 var c = sl.Cfg;
@@ -1360,17 +1366,48 @@ namespace MineServer
                 if (!c.Installed) line += "non ancora installato";
                 else
                 {
-                    line += "porta " + ServerTools.JavaPort(c);
-                    if (c.Geyser) line += "   ·   Bedrock (telefono/console) porta " + ServerTools.BedrockPort(c);
+                    line += "porta " + ServerTools.JavaPort(c) + FwMark(ServerTools.JavaPort(c), true, fwOn);
+                    if (c.Geyser) line += "   ·   Bedrock (telefono/console) porta " + ServerTools.BedrockPort(c) + FwMark(ServerTools.BedrockPort(c), false, fwOn);
                 }
                 sb.AppendLine(line);
             }
+            if (fwOn == false) sb.AppendLine("(Il firewall di Windows è spento: le porte passano già, basta aprirle sul router.)");
             lblIps.Text = sb.ToString().TrimEnd();
             // il riquadro si allunga con il numero di server, la whitelist scende sotto
             lblLanHint.Top = lblIps.Bottom + 10;
             btnShowIp.Top = lblLanHint.Bottom + 8;
+            btnFirewall.Top = btnShowIp.Top;
             gLan.Height = btnShowIp.Bottom + 12;
             gWhitelist.Top = gLan.Bottom + 8;
+        }
+
+        static string FwMark(int port, bool tcp, bool? fwOn)
+        {
+            if (fwOn != true) return "";
+            return SystemTweaks.PortAllowed(port, tcp) ? "  (aperta nel firewall)" : "  (chiusa nel firewall)";
+        }
+
+        /// <summary>Apre nel firewall le porte di tutti i server installati (solo quelle). ask = conferma prima.</summary>
+        void OpenFirewallPorts(bool ask)
+        {
+            var inst = slots.Where(x => x.Cfg.Installed).ToList();
+            var jports = inst.Select(x => ServerTools.JavaPort(x.Cfg)).Distinct().ToList();
+            var bports = inst.Where(x => x.Cfg.Geyser).Select(x => ServerTools.BedrockPort(x.Cfg)).Distinct().ToList();
+            if (jports.Count == 0) { Msg("Non c'è ancora nessun server installato."); return; }
+            if (ask && !Ask("Apro nel firewall di Windows solo queste porte:\n\n" +
+                            "• Java (TCP): " + string.Join(", ", jports) +
+                            (bports.Count > 0 ? "\n• Bedrock/Geyser (UDP): " + string.Join(", ", bports) : "") +
+                            "\n\nWindows chiederà il permesso di amministratore. Le altre porte restano chiuse.\n" +
+                            "Ricorda: da internet serve anche aprirle sul router, e tieni attiva la whitelist.")) return;
+            Task.Run(() =>
+            {
+                string err = SystemTweaks.OpenFirewall(jports, bports);
+                UI(() =>
+                {
+                    RefreshIps();
+                    Msg(err == null ? "Porte aperte nel firewall: " + string.Join(", ", jports.Concat(bports)) + "." : "Non aperte: " + err);
+                });
+            });
         }
 
         void ApplyTweaks()
@@ -1378,8 +1415,8 @@ namespace MineServer
             if (!chkPower.Checked && !chkFirewall.Checked) return;
             bool power = chkPower.Checked, fw = chkFirewall.Checked;
             var jports = slots.Where(x => x.Cfg.Installed).Select(x => ServerTools.JavaPort(x.Cfg)).ToList();
-            var bports = slots.Where(x => x.Cfg.Installed).Select(x => ServerTools.BedrockPort(x.Cfg)).ToList();
-            if (jports.Count == 0) { jports.Add(25565); bports.Add(19132); }
+            var bports = slots.Where(x => x.Cfg.Installed && x.Cfg.Geyser).Select(x => ServerTools.BedrockPort(x.Cfg)).ToList();
+            if (jports.Count == 0) jports.Add(25565);
             Task.Run(() =>
             {
                 string err = SystemTweaks.ApplyElevated(power, fw, jports, bports);
@@ -3472,7 +3509,7 @@ namespace MineServer
             lblPlayit.Font = new Font(Font, FontStyle.Bold);
 
             var g2 = new GroupBox();
-            g2.Text = "Senza playit (stessa rete di casa): ogni server ha la sua porta";
+            g2.Text = "Senza playit (rete di casa, oppure da internet con la porta aperta sul router / No-IP)";
             Put(p, g2, 12, 268, 800, 96);
             lblIps = Lbl(g2, "", 15, 22);
             lblIps.Font = new Font("Consolas", 9.5F);
@@ -3486,6 +3523,7 @@ namespace MineServer
                 try { Process.Start("cmd.exe", "/k title Indirizzo del PC && echo Cerca la riga \"Indirizzo IPv4\" (o \"IPv4 Address\"): && echo. && ipconfig"); }
                 catch (Exception ex) { Msg("Non riesco ad aprire il prompt dei comandi: " + ex.Message); }
             });
+            btnFirewall = Btn(g2, "Apri le porte nel firewall", 215, 120, 210, (s, e) => OpenFirewallPorts(true));
             gLan = g2;
 
             var g3 = new GroupBox();

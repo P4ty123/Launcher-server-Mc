@@ -612,6 +612,18 @@ namespace MineServer
                            all["zoomify-2.jar"].ClientOnly && !all["zoomify-2.jar"].Sure;
                 });
 
+                Check("Firewall: lettura delle regole e porte da aprire (solo TCP per Java)", () =>
+                {
+                    bool ok = SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=25565,12458|Name=Minecraft Server TCP|", 12458, true) &&
+                              SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=12000-13000|Name=x|", 12458, true) &&
+                              !SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=12458|Name=x|", 12458, true) &&
+                              !SystemTweaks.RuleAllows("v2.30|Action=Block|Active=TRUE|Dir=In|Protocol=6|LPort=12458|Name=x|", 12458, true) &&
+                              !SystemTweaks.RuleAllows("v2.30|Action=Allow|Active=FALSE|Dir=In|Protocol=6|LPort=12458|Name=x|", 12458, true);
+                    string sc = SystemTweaks.FirewallScript(new[] { 12458 }, new int[0]);
+                    Log("         firewall acceso: " + SystemTweaks.FirewallOn() + "; 25565 aperta: " + SystemTweaks.PortAllowed(25565, true));
+                    return ok && sc.Contains("protocol=TCP localport=12458") && !sc.Contains("add rule name=\"Minecraft Server UDP\"") && !sc.Contains("Geyser)\" dir=in");
+                });
+
                 Check("Temperatura CPU: AMD Tctl/Tdie, Intel Package, dati di LibreHardwareMonitor, lettura reale", () =>
                 {
                     string amd = "{\"Text\":\"PC\",\"Children\":[{\"Text\":\"AMD Ryzen 5 5600H\",\"Children\":[{\"Text\":\"Temperatures\",\"Children\":[" +
