@@ -252,7 +252,9 @@ namespace MineServer
         public bool SaveAllEnabled = false;     // salva il mondo (save-all) di tutti i server accesi agli orari SaveAllTimes
         public string SaveAllTimes = "08:00, 14:00, 20:00";
         public bool BackupAllEnabled = false;   // backup .zip di tutti i server (accesi, in pausa o spenti) alle BackupAllTime
-        public string BackupAllTime = "05:00";           // niente sospensione del PC finché un server è acceso o in pausa           // avviso se il processore supera 90 °C
+        public string BackupAllTime = "05:00";
+        public string SaveAllDays = "1111111";  // lunedì..domenica: 1 = sì
+        public string BackupAllDays = "1111111";           // niente sospensione del PC finché un server è acceso o in pausa           // avviso se il processore supera 90 °C
         public bool SaverWhenPaused = true;     // "Risparmio di energia" anche quando i server sono solo in pausa
         public string ThemeMode = "auto";       // modalità notte: auto (come Windows), light, dark
         public string PlayitRegion = "global";  // regione dei tunnel playit (diversa da global = solo Premium)
@@ -291,6 +293,8 @@ namespace MineServer
             g.SaveAllTimes = Ini.S(d, "SaveAllTimes", g.SaveAllTimes);
             g.BackupAllEnabled = Ini.B(d, "BackupAllEnabled", g.BackupAllEnabled);
             g.BackupAllTime = Ini.S(d, "BackupAllTime", g.BackupAllTime);
+            g.SaveAllDays = Ini.S(d, "SaveAllDays", g.SaveAllDays);
+            g.BackupAllDays = Ini.S(d, "BackupAllDays", g.BackupAllDays);
             g.ThemeMode = Ini.S(d, "ThemeMode", g.ThemeMode);
             g.PlayitRegion = Ini.S(d, "PlayitRegion", g.PlayitRegion);
             if (Array.IndexOf(PlayitAgent.RegionKeys, g.PlayitRegion) < 0) g.PlayitRegion = "global";
@@ -371,6 +375,8 @@ namespace MineServer
                 sb.AppendLine("SaveAllTimes=" + SaveAllTimes);
                 sb.AppendLine("BackupAllEnabled=" + BackupAllEnabled);
                 sb.AppendLine("BackupAllTime=" + BackupAllTime);
+                sb.AppendLine("SaveAllDays=" + SaveAllDays);
+                sb.AppendLine("BackupAllDays=" + BackupAllDays);
                 sb.AppendLine("ThemeMode=" + ThemeMode);
                 sb.AppendLine("PlayitRegion=" + PlayitRegion);
                 Ini.Write(FilePath, sb);

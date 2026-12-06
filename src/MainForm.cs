@@ -3434,23 +3434,46 @@ namespace MineServer
 
             var gA = new GroupBox();
             gA.Text = "Tutti i server insieme  (vale per ogni server dell'elenco, anche se è acceso)";
-            Put(p, gA, 12, 196, 800, 112);
+            Put(p, gA, 12, 196, 800, 170);
             var chkSaveAll = Chk(gA, "Salva il mondo di tutti i server accesi alle", 15, 24, gcfg.SaveAllEnabled);
             var txtSaveAll = Put(gA, new TextBox(), 300, 22, 190, 0);
             txtSaveAll.Text = gcfg.SaveAllTimes;
             var lsa = Lbl(gA, "più orari separati da virgola; veloce, senza copia", 500, 24);
             lsa.ForeColor = Color.DimGray;
-            var chkBackupAll = Chk(gA, "Backup di tutti i server ogni giorno alle", 15, 54, gcfg.BackupAllEnabled);
-            var dtBackupAll = Put(gA, TimePicker(TimeOf(gcfg.BackupAllTime)), 300, 52, 70, 0);
-            var lba = Lbl(gA, "accesi, in pausa o spenti, uno alla volta", 380, 54);
+            var chkBackupAll = Chk(gA, "Backup di tutti i server alle", 15, 84, gcfg.BackupAllEnabled);
+            var dtBackupAll = Put(gA, TimePicker(TimeOf(gcfg.BackupAllTime)), 300, 82, 70, 0);
+            var lba = Lbl(gA, "accesi, in pausa o spenti, uno alla volta", 380, 84);
             lba.ForeColor = Color.DimGray;
-            var lAll = Lbl(gA, "", 15, 84);
+            var lAll = Lbl(gA, "", 15, 142);
+            Action showAll = null;
+            Func<int, string, Action<string>, CheckBox[]> days = (y, value, store) =>
+            {
+                Lbl(gA, "nei giorni:", 35, y + 2);
+                var boxes = new CheckBox[7];
+                for (int i = 0; i < 7; i++)
+                {
+                    var cb = Chk(gA, DayNames[i], 110 + i * 62, y, value.Length > i ? value[i] == '1' : true);
+                    cb.AutoSize = true;
+                    boxes[i] = cb;
+                }
+                foreach (var cb in boxes)
+                    cb.CheckedChanged += (s, e) =>
+                    {
+                        store(new string(boxes.Select(b => b.Checked ? '1' : '0').ToArray()));
+                        gcfg.Save();
+                        if (showAll != null) showAll();
+                    };
+                return boxes;
+            };
+            days(52, gcfg.SaveAllDays, v => gcfg.SaveAllDays = v);
+            days(110, gcfg.BackupAllDays, v => gcfg.BackupAllDays = v);
             lAll.ForeColor = Color.DimGray;
-            Action showAll = () =>
+            showAll = () =>
             {
                 var t = ParseTimes(gcfg.SaveAllTimes);
-                lAll.Text = (gcfg.SaveAllEnabled ? (t.Count > 0 ? "Salvataggio alle " + string.Join(", ", t) + ". " : "Scrivi almeno un orario (es. 14:00). ") : "") +
-                            (gcfg.BackupAllEnabled ? "Backup di tutti alle " + gcfg.BackupAllTime + " (si conservano gli ultimi, come scelto qui sotto per ogni server)." : "");
+                lAll.Text = (gcfg.SaveAllEnabled ? (t.Count > 0 ? "Salvataggio: " + DaysText(gcfg.SaveAllDays) + " alle " + string.Join(", ", t) + ".   "
+                                                                : "Scrivi almeno un orario (es. 14:00).   ") : "") +
+                            (gcfg.BackupAllEnabled ? "Backup: " + DaysText(gcfg.BackupAllDays) + " alle " + gcfg.BackupAllTime + "." : "");
             };
             showAll();
             chkSaveAll.CheckedChanged += (s, e) => { gcfg.SaveAllEnabled = chkSaveAll.Checked; gcfg.Save(); showAll(); };
@@ -3468,7 +3491,7 @@ namespace MineServer
 
             var g3 = new GroupBox();
             g3.Text = "Backup del mondo  (solo il server scelto in alto)";
-            Put(p, g3, 12, 316, 800, 300);
+            Put(p, g3, 12, 374, 800, 300);
             chkBackup = Chk(g3, "Backup automatico ogni giorno alle", 15, 24, cfg.BackupEnabled);
             dtBackup = Put(g3, TimePicker(TimeOf(cfg.BackupTime)), 265, 22, 70, 0);
             Lbl(g3, "conserva gli ultimi", 345, 24);
@@ -3507,7 +3530,7 @@ namespace MineServer
                 if (w < 300 || h < 300) return;
                 g1.Width = w - 24; g2.Width = w - 24; g3.Width = w - 24; gA.Width = w - 24;
                 lblIdle.MaximumSize = new Size(Math.Max(200, g2.Width - 30), 0);
-                g3.Height = Math.Max(220, h - 316 - 12);
+                g3.Height = Math.Max(220, h - 374 - 12);
                 lbBackups.Size = new Size(g3.Width - 30, g3.Height - 94 - 14);
             });
         }
@@ -4508,16 +4531,34 @@ namespace MineServer
             return res;
         }
 
+        static readonly string[] DayNames = { "Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom" };
+
+        /// <summary>Oggi è uno dei giorni scelti? days = 7 caratteri, lunedì..domenica, '1' = sì.</summary>
+        internal static bool DayOn(string days, DateTime when)
+        {
+            int i = ((int)when.DayOfWeek + 6) % 7;   // lunedì = 0
+            return days == null || days.Length < 7 || days[i] == '1';
+        }
+
+        static string DaysText(string days)
+        {
+            if (days == null || days.Length < 7 || days == "1111111") return "tutti i giorni";
+            if (days == "0000000") return "nessun giorno (scegline almeno uno)";
+            var l = new List<string>();
+            for (int i = 0; i < 7; i++) if (days[i] == '1') l.Add(DayNames[i].ToLower());
+            return string.Join(", ", l);
+        }
+
         /// <summary>Orari validi per tutti i server: salvataggio del mondo e backup di tutti.</summary>
         void ScheduleAll(string hm)
         {
-            if (gcfg.SaveAllEnabled && ParseTimes(gcfg.SaveAllTimes).Contains(hm))
+            if (gcfg.SaveAllEnabled && DayOn(gcfg.SaveAllDays, DateTime.Now) && ParseTimes(gcfg.SaveAllTimes).Contains(hm))
                 foreach (var sl in slots.Where(x => x.Proc.IsRunning && !x.Proc.StopRequested && !x.BackupRunning))
                 {
                     sl.Proc.SendCommand("save-all");
                     sl.Add("[Manager] Salvataggio programmato del mondo (save-all).");
                 }
-            if (gcfg.BackupAllEnabled && hm == gcfg.BackupAllTime) RunBackupAll();
+            if (gcfg.BackupAllEnabled && DayOn(gcfg.BackupAllDays, DateTime.Now) && hm == gcfg.BackupAllTime) RunBackupAll();
         }
 
         /// <summary>Backup .zip di tutti i server installati, uno alla volta (così il PC non si siede).</summary>
@@ -4547,7 +4588,7 @@ namespace MineServer
         {
             var c = sl.Cfg;
             if (!c.Installed) return;
-            bool allNow = gcfg.BackupAllEnabled && hm == gcfg.BackupAllTime;   // lo fa già il backup di tutti
+            bool allNow = gcfg.BackupAllEnabled && DayOn(gcfg.BackupAllDays, DateTime.Now) && hm == gcfg.BackupAllTime;   // lo fa già il backup di tutti
             if (c.BackupEnabled && hm == c.BackupTime && !allNow) RunBackup(sl, true);
             if (c.DailyRestart && sl.Proc.IsRunning)
             {

@@ -633,7 +633,10 @@ namespace MineServer
                 {
                     var t = MainForm.ParseTimes("20, 8:00, 14.30 e 25:00, 08:00, 7:99");
                     Log("         " + string.Join(" | ", t));
-                    return string.Join(",", t) == "08:00,14:30,20:00" && MainForm.ParseTimes("").Count == 0;
+                    // 7 dicembre 2026 = lunedì, 13 dicembre = domenica
+                    bool days = MainForm.DayOn("1000000", new DateTime(2026, 12, 7)) && !MainForm.DayOn("1000000", new DateTime(2026, 12, 13)) &&
+                                MainForm.DayOn("0000001", new DateTime(2026, 12, 13)) && !MainForm.DayOn("0111111", new DateTime(2026, 12, 7));
+                    return days && string.Join(",", t) == "08:00,14:30,20:00" && MainForm.ParseTimes("").Count == 0;
                 });
 
                 Check("Importa mondo: legge level.dat, confronta versioni, copia e rinomina il mondo vecchio", () =>
