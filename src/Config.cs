@@ -248,6 +248,7 @@ namespace MineServer
         public bool PlayitEnabled = false;
         public bool AutoPowerPlan = false;      // Prestazioni eccellenti / Risparmio di energia in automatico
         public string PowerPerfGuid = "";
+        public string PerfPlanKind = "ultimate";   // piano con un server acceso: "ultimate" (Prestazioni eccellenti) o "high" (Prestazioni elevate)
         public string PowerSaverGuid = "";
         public string PowerOriginalGuid = "";   // piano che c'era prima, rimesso alla chiusura
         public bool StaggerStart = true;        // all'accensione del PC: un server alla volta
@@ -314,6 +315,7 @@ namespace MineServer
             g.PlayitEnabled = Ini.B(d, "PlayitEnabled", g.PlayitEnabled);
             g.AutoPowerPlan = Ini.B(d, "AutoPowerPlan", g.AutoPowerPlan);
             g.PowerPerfGuid = Ini.S(d, "PowerPerfGuid", g.PowerPerfGuid);
+            g.PerfPlanKind = Ini.S(d, "PerfPlanKind", g.PerfPlanKind);
             g.PowerSaverGuid = Ini.S(d, "PowerSaverGuid", g.PowerSaverGuid);
             g.PowerOriginalGuid = Ini.S(d, "PowerOriginalGuid", g.PowerOriginalGuid);
             g.StaggerStart = Ini.B(d, "StaggerStart", g.StaggerStart);
@@ -398,6 +400,7 @@ namespace MineServer
                 sb.AppendLine("PlayitEnabled=" + PlayitEnabled);
                 sb.AppendLine("AutoPowerPlan=" + AutoPowerPlan);
                 sb.AppendLine("PowerPerfGuid=" + PowerPerfGuid);
+                sb.AppendLine("PerfPlanKind=" + PerfPlanKind);
                 sb.AppendLine("PowerSaverGuid=" + PowerSaverGuid);
                 sb.AppendLine("PowerOriginalGuid=" + PowerOriginalGuid);
                 sb.AppendLine("StaggerStart=" + StaggerStart);

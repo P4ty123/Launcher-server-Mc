@@ -96,8 +96,9 @@ namespace MineServer
             lock (Gate)
             {
                 if (Exists(cfg.PowerPerfGuid)) return cfg.PowerPerfGuid;
-                string g = Exists(Ultimate) ? Ultimate : FindByName("Prestazioni eccellenti", "Ultimate Performance");
-                if (g == null)
+                bool high = cfg.PerfPlanKind == "high";
+                string g = high ? null : (Exists(Ultimate) ? Ultimate : FindByName("Prestazioni eccellenti", "Ultimate Performance"));
+                if (g == null && !high)
                 {
                     g = Duplicate(Ultimate);
                     if (g != null) log("Creato il piano energetico 'Prestazioni eccellenti'.");
@@ -106,7 +107,7 @@ namespace MineServer
                 {
                     g = Exists(High) ? High : FindByName("Prestazioni elevate", "High performance");
                     if (g == null) g = Duplicate(High);
-                    if (g != null) log("Windows non permette 'Prestazioni eccellenti': uso 'Prestazioni elevate'.");
+                    if (g != null && !high) log("Windows non permette 'Prestazioni eccellenti': uso 'Prestazioni elevate'.");
                 }
                 if (g == null) return null;
                 NoSleep(g);

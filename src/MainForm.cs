@@ -100,6 +100,7 @@ namespace MineServer
         readonly object powerLock = new object();
         string powerNow;
         CheckBox chkIdle, chkPowerAuto, chkSaverPause, chkBackupPause;
+        ComboBox cbPerfPlan;
         Label lblPowerNeedsBoost;
         NumericUpDown numIdle;
         Label lblIdle;
@@ -2126,6 +2127,7 @@ namespace MineServer
             if (chkPowerAuto == null) return;
             chkPowerAuto.Enabled = gcfg.BoostEnabled;
             chkSaverPause.Enabled = gcfg.BoostEnabled && chkPowerAuto.Checked;
+            if (cbPerfPlan != null) cbPerfPlan.Enabled = chkSaverPause.Enabled;
             lblPowerNeedsBoost.Visible = !gcfg.BoostEnabled;
         }
 
@@ -3789,8 +3791,25 @@ namespace MineServer
             chkPowerAuto = Chk(gD, "Piano energetico automatico", 15, 22, gcfg.AutoPowerPlan);
             lblPowerNeedsBoost = Lbl(gD, "(serve la Modalità server dedicato)", 210, 22);
             lblPowerNeedsBoost.ForeColor = Color.DarkOrange;
-            var le = W(gD, "'Prestazioni eccellenti' con un server acceso, 'Risparmio di energia' con tutti spenti. Se mancano li crea.", 35, 44);
+            Lbl(gD, "Server acceso:", 35, 48);
+            cbPerfPlan = new ComboBox();
+            cbPerfPlan.DropDownStyle = ComboBoxStyle.DropDownList;
+            cbPerfPlan.Items.Add("Prestazioni eccellenti");
+            cbPerfPlan.Items.Add("Prestazioni elevate");
+            Put(gD, cbPerfPlan, 140, 45, 180, 0);
+            cbPerfPlan.SelectedIndex = gcfg.PerfPlanKind == "high" ? 1 : 0;
+            var le = Lbl(gD, "tutti spenti: Risparmio", 328, 48);
             le.ForeColor = Color.DimGray;
+            cbPerfPlan.SelectedIndexChanged += (s, e) =>
+            {
+                string kind = cbPerfPlan.SelectedIndex == 1 ? "high" : "ultimate";
+                if (kind == gcfg.PerfPlanKind) return;
+                gcfg.PerfPlanKind = kind;
+                gcfg.PowerPerfGuid = "";   // il piano si ritrova (o si crea) con la nuova scelta
+                gcfg.Save();
+                powerNow = null;
+                Task.Run(() => ApplyPowerPlan());
+            };
             chkSaverPause = Chk(gD, "'Risparmio di energia' anche quando i server sono in pausa", 35, 80, gcfg.SaverWhenPaused);
             var lpb = W(gD, "Si usa solo insieme alla Modalità server dedicato (colonna a sinistra): spegnendola torna il piano di prima.", 15, 104);
             lpb.ForeColor = Color.DimGray;
