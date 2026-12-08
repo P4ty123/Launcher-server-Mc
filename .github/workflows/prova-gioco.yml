@@ -16,6 +16,10 @@ on:
         description: "Prova pesante: teletrasporto ogni 20 s (genera mondo nuovo di continuo)"
         type: boolean
         default: false
+      nether:
+        description: "Prova Nether: portale vero avanti e indietro + chest aperte, in zone sempre nuove"
+        type: boolean
+        default: false
 
 jobs:
   gioco:
@@ -98,6 +102,7 @@ jobs:
           $env:MINUTI = '${{ inputs.minuti }}'
           $env:VERSIONE = '${{ inputs.versione }}'
           $env:PESANTE = $(if ('${{ inputs.pesante }}' -eq 'true') {'1'} else {'0'})
+          $env:NETHER = $(if ('${{ inputs.nether }}' -eq 'true') {'1'} else {'0'})
           node .github\prova-gioco\bot.js 2>&1 | Tee-Object -FilePath bot.txt
           $botExit = $LASTEXITCODE
 
@@ -110,7 +115,7 @@ jobs:
           $bmp.Save("schermata.png")
 
           "--- server: righe importanti del log ---"
-          Get-Content "$env:SERVERDIR\logs\latest.log" | Select-String "Can't keep up|ERROR|Exception|Stopping|crash|joined|left" | Select-Object -Last 40
+          Get-Content "$env:SERVERDIR\logs\latest.log" | Select-String "Can't keep up|ERROR|WARN|Exception|Stopping|crash|joined|left|chunk|Chunk" | Select-Object -Last 60
           "--- programma ancora aperto? ---"
           if ($app.HasExited) { "NO (codice $($app.ExitCode))" } else { "sì" }
           "--- errori di Windows durante la prova (registro Sistema e Applicazione) ---"
