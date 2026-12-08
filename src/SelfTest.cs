@@ -377,6 +377,11 @@ namespace MineServer
                     wl.Start(25599, 19199);
                     try
                     {
+                        // il controllo "la porta risponde?" non deve svegliare il server
+                        bool answers = wl.Answers();
+                        Thread.Sleep(300);
+                        Log("         controllo della porta: " + (answers ? "risponde" : "NON risponde") + (woke != null ? "  (ERRORE: ha svegliato il server)" : ""));
+                        if (!answers || woke != null) return false;
                         int online = McProto.QueryPlayers(25599, 5000);
                         Log("         lista server: " + online + " giocatori");
                         // come exaroton: al posto dei giocatori la scritta "In pausa" (versione diversa = protocollo -1)

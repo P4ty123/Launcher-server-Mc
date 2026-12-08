@@ -213,6 +213,23 @@ namespace MineServer
             }
         }
 
+        /// <summary>Controllo dal PC stesso: la porta risponde davvero? (una connessione vuota non sveglia il server)</summary>
+        public bool Answers()
+        {
+            if (!running || tcp == null) return false;
+            try
+            {
+                using (var c = new TcpClient())
+                {
+                    var ar = c.BeginConnect(IPAddress.Loopback, javaPort, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(3000)) return false;
+                    c.EndConnect(ar);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
         public void Stop()
         {
             running = false;
@@ -238,7 +255,11 @@ namespace MineServer
             {
                 TcpClient c;
                 try { c = l.AcceptTcpClient(); }
-                catch { break; }
+                catch (Exception ex)
+                {
+                    if (running && l == tcp) Log("L'ascolto sulla porta " + javaPort + " si è interrotto (" + ex.Message + ").");
+                    break;
+                }
                 ThreadPool.QueueUserWorkItem(_ => Handle(c));
             }
         }

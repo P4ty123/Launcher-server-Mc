@@ -2005,6 +2005,37 @@ namespace MineServer
             });
         }
 
+        bool checkingWake;
+
+        /// <summary>Server in pausa: ogni minuto controllo che la porta risponda davvero. Se l'ascolto si è fermato
+        /// (rete che si riavvia, errore di Windows...) lo rimetto su, altrimenti chi entra trova "Connection refused".</summary>
+        void CheckWakeListeners()
+        {
+            if (checkingWake) return;
+            var list = slots.Where(x => x.Sleeping && !x.Proc.IsRunning).ToList();
+            if (list.Count == 0) return;
+            checkingWake = true;
+            Task.Run(() =>
+            {
+                try
+                {
+                    foreach (var s in list)
+                    {
+                        if (s.Wake.Answers()) continue;
+                        var sl = s;
+                        UI(() =>
+                        {
+                            if (!sl.Sleeping || sl.Proc.IsRunning) return;
+                            sl.Add("[Pausa] La porta " + ServerTools.JavaPort(sl.Cfg) + " non rispondeva più: rimetto in ascolto la pausa.");
+                            try { sl.Wake.Stop(); } catch { }
+                            StartWakeListener(sl);
+                        });
+                    }
+                }
+                finally { checkingWake = false; }
+            });
+        }
+
         void StartWakeListener(ServerSlot s)
         {
             if (!s.Sleeping || s.Proc.IsRunning) return;
@@ -4570,6 +4601,7 @@ namespace MineServer
             UpdateKeepAwake();
             if (gcfg.BoostEnabled && tickCount % 120 == 0) RunBoostPass(false);
             if (tickCount % 120 == 0) foreach (var sl in slots.ToList()) CheckIdle(sl);   // ogni 30 secondi
+            if (tickCount % 240 == 60) CheckWakeListeners();                                  // ogni minuto
             if (tickCount % 480 == 0) CheckPowerPlan();
             ProcessStartQueue();
             string hm = DateTime.Now.ToString("HH:mm");
