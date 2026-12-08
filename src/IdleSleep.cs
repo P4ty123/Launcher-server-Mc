@@ -154,6 +154,12 @@ namespace MineServer
         public Action<string> WakeRequested = delegate { };
         /// <summary>Se restituisce false il giocatore non può svegliare il server (es. non è in whitelist).</summary>
         public Func<string, bool> CanWake = delegate { return true; };
+        /// <summary>true quando il server vero ha finito di caricare: chi aspetta viene collegato a lui.</summary>
+        public Func<bool> ServerReady = delegate { return false; };
+        /// <summary>Se true chi sveglia il server resta in attesa ("Accesso in corso...") ed entra da solo.</summary>
+        public Func<bool> AutoJoin = delegate { return false; };
+        /// <summary>Quanto tenere in attesa al massimo (poi si manda il messaggio "riprova").</summary>
+        public int AutoJoinSeconds = 300;
 
         static readonly byte[] RakMagic = { 0x00, 0xFF, 0xFF, 0x00, 0xFE, 0xFE, 0xFE, 0xFE, 0xFD, 0xFD, 0xFD, 0xFD, 0x12, 0x34, 0x56, 0x78 };
         /// <summary>Testi con i codici colore "§" (si cambiano dalla scheda Personalizza).</summary>
@@ -174,6 +180,8 @@ namespace MineServer
         readonly long serverGuid = DateTime.Now.Ticks;
 
         public bool IsRunning { get { return running; } }
+        /// <summary>Qualcuno ha già chiesto di riaccendere il server (fino al prossimo Start).</summary>
+        public bool Woken { get { return woken; } }
 
         public void Start(int port, int bedrock)
         {
@@ -247,6 +255,111 @@ namespace MineServer
         }
 
         // ------------------------------------------------------------ Java
+
+        /// <summary>Legge un pacchetto intero (con la sua lunghezza) senza toccarlo, per rimandarlo uguale al server vero.</summary>
+        static byte[] ReadRawPacket(Stream s, int maxLen)
+        {
+            var ms = new MemoryStream();
+            int len = McProto.ReadVarInt(s);
+            if (len <= 0 || len > maxLen) throw new IOException("Pacchetto non valido");
+            McProto.WriteVarInt(ms, len);
+            var b = new byte[len];
+            int off = 0;
+            while (off < len)
+            {
+                int r = s.Read(b, off, len - off);
+                if (r <= 0) throw new EndOfStreamException();
+                off += r;
+            }
+            ms.Write(b, 0, len);
+            return ms.ToArray();
+        }
+
+        /// <summary>
+        /// Tiene il giocatore in attesa mentre il server si accende (ogni 4 secondi una "Login Plugin Request" che il gioco
+        /// non conosce: risponde "non capito" e intanto non va in timeout). Quando il server è pronto gli ripassa
+        /// la stessa richiesta di accesso e fa da ponte. false = non è riuscito: si manda il messaggio "riprova".
+        /// </summary>
+        bool WaitAndJoin(TcpClient c, NetworkStream s, byte[] handshake, byte[] login, string name)
+        {
+            string who = name.Length > 0 ? name : "Il giocatore";
+            Log(who + " resta in attesa: entrerà da solo appena il server è pronto.");
+            DateTime until = DateTime.Now.AddSeconds(AutoJoinSeconds);
+            int msgId = 1;
+            c.ReceiveTimeout = 10000;
+            bool ready = false;
+            while (DateTime.Now < until)
+            {
+                try { ready = ServerReady(); } catch { }
+                if (ready) break;
+                var body = new MemoryStream();
+                McProto.WriteVarInt(body, msgId++);
+                McProto.WriteString(body, "mineserver:wait");
+                try { McProto.SendPacket(s, 0x04, body.ToArray()); }    // Login Plugin Request
+                catch { Log(who + " ha smesso di aspettare."); return true; }
+                // scarto le risposte del gioco (Login Plugin Response) e mi accorgo se ha chiuso
+                for (int i = 0; i < 8; i++)
+                {
+                    try
+                    {
+                        if (c.Client.Poll(500000, SelectMode.SelectRead))
+                        {
+                            if (c.Available == 0) { Log(who + " ha smesso di aspettare."); return true; }
+                            int id;
+                            McProto.ReadPacket(s, 1 << 20, out id);
+                        }
+                    }
+                    catch { Log(who + " ha smesso di aspettare."); return true; }
+                }
+            }
+            if (!ready) { Log("Il server non è pronto dopo " + (AutoJoinSeconds / 60) + " minuti: a " + who + " dico di riprovare."); return false; }
+
+            System.Threading.Thread.Sleep(1000);   // un attimo per finire di aprire la porta
+            TcpClient srv = new TcpClient();
+            try
+            {
+                srv.NoDelay = true;
+                c.NoDelay = true;
+                srv.Connect(IPAddress.Loopback, javaPort);
+                var ss = srv.GetStream();
+                ss.Write(handshake, 0, handshake.Length);
+                ss.Write(login, 0, login.Length);
+                ss.Flush();
+            }
+            catch (Exception ex)
+            {
+                try { srv.Close(); } catch { }
+                Log("Non riesco a collegare " + who + " al server (" + ex.Message + "): gli dico di riprovare.");
+                return false;
+            }
+            Log(who + " entra nel server.");
+            c.ReceiveTimeout = 0; c.SendTimeout = 0;
+            srv.ReceiveTimeout = 0; srv.SendTimeout = 0;
+            var cs = s;
+            var ssrv = srv.GetStream();
+            var t = new Thread(() => Pipe(ssrv, cs, c, srv));
+            t.IsBackground = true;
+            t.Start();
+            Pipe(cs, ssrv, c, srv);
+            t.Join(5000);
+            try { srv.Close(); } catch { }
+            return true;
+        }
+
+        static void Pipe(Stream from, Stream to, TcpClient a, TcpClient b)
+        {
+            var buf = new byte[65536];
+            try
+            {
+                int r;
+                while ((r = from.Read(buf, 0, buf.Length)) > 0) to.Write(buf, 0, r);
+            }
+            catch { }
+            try { a.Client.Shutdown(SocketShutdown.Both); } catch { }
+            try { b.Client.Shutdown(SocketShutdown.Both); } catch { }
+            try { a.Close(); } catch { }
+            try { b.Close(); } catch { }
+        }
 
         void AcceptLoop()
         {
@@ -323,14 +436,27 @@ namespace MineServer
                     if (next == 2 || next == 3)
                     {
                         string name = "";
+                        byte[] loginRaw = null;
                         try
                         {
-                            int id;
-                            var ls = McProto.ReadPacket(s, 4096, out id);
-                            if (id == 0x00) name = McProto.ReadString(ls, 64);
+                            loginRaw = ReadRawPacket(s, 4096);
+                            var ls = new MemoryStream(loginRaw);
+                            McProto.ReadVarInt(ls);   // lunghezza
+                            if (McProto.ReadVarInt(ls) == 0x00) name = McProto.ReadString(ls, 64);
                         }
                         catch { }
                         bool ok = CanWake(name);
+                        // 1.13+ (protocollo 393): il giocatore resta in "Accesso in corso..." ed entra da solo
+                        bool join = false;
+                        try { join = ok && loginRaw != null && protocol >= 393 && AutoJoin(); } catch { }
+                        if (join)
+                        {
+                            var hsRaw = new MemoryStream();
+                            McProto.WriteVarInt(hsRaw, len);
+                            hsRaw.Write(buf, 0, len);
+                            Wake(name.Length > 0 ? name : "un giocatore");
+                            if (WaitAndJoin(c, s, hsRaw.ToArray(), loginRaw, name)) return;
+                        }
                         var text = new Dictionary<string, object> { { "text", ok ? WakeText : DeniedText } };
                         McProto.SendPacket(s, 0x00, McProto.StringBody(ser.Serialize(text)));   // Disconnect (fase login)
                         if (ok) Wake(name.Length > 0 ? name : "un giocatore");

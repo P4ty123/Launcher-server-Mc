@@ -19,6 +19,7 @@ namespace MineServer
         public volatile bool IdleQueryBusy;
         public volatile bool GreetStart;
         public volatile bool BackupRunning;
+        public volatile bool Ready;                 // il server ha finito di caricare ("Done (...)! For help")
         public DateTime EmptySince = DateTime.MinValue;
         public DateTime LastLeave = DateTime.MinValue;   // quando è uscito l'ultimo giocatore (dal log): la pausa conta da lì
         public DateTime LastChunky = DateTime.MinValue;

@@ -416,6 +416,88 @@ namespace MineServer
                     finally { wl.Stop(); }
                 });
 
+                Check("Pausa automatica: il giocatore aspetta ed entra da solo quando il server è pronto", () =>
+                {
+                    const int port = 25598;
+                    var wl = new WakeListener();
+                    bool ready = false;
+                    string gotName = null;
+                    System.Net.Sockets.TcpListener fake = null;
+                    var fakeDone = new ManualResetEvent(false);
+                    wl.AutoJoin = () => true;
+                    wl.ServerReady = () => ready;
+                    wl.Log = m => Log("         [pausa] " + m);
+                    wl.WakeRequested = who =>
+                    {
+                        // come MainForm.WakeUp: chiude l'ascolto e "accende" il server (qui un server finto, pronto dopo 6 s)
+                        wl.Stop();
+                        new Thread(() =>
+                        {
+                            Thread.Sleep(1500);
+                            fake = new System.Net.Sockets.TcpListener(IPAddress.Loopback, port);
+                            fake.Start();
+                            Thread.Sleep(4500);
+                            ready = true;
+                            try
+                            {
+                                using (var sc = fake.AcceptTcpClient())
+                                {
+                                    sc.ReceiveTimeout = 5000;
+                                    var ss = sc.GetStream();
+                                    int id;
+                                    McProto.ReadPacket(ss, 4096, out id);                       // handshake
+                                    var ls = McProto.ReadPacket(ss, 4096, out id);              // login start
+                                    gotName = McProto.ReadString(ls, 64);
+                                    McProto.SendPacket(ss, 0x00, McProto.StringBody("{\"text\":\"server vero\"}"));
+                                }
+                            }
+                            catch { }
+                            fakeDone.Set();
+                        }) { IsBackground = true }.Start();
+                    };
+                    wl.Start(port, 0);
+                    try
+                    {
+                        int waits = 0;
+                        string result = null;
+                        using (var c = new System.Net.Sockets.TcpClient("127.0.0.1", port))
+                        {
+                            c.ReceiveTimeout = 15000;
+                            var s = c.GetStream();
+                            var hs = new MemoryStream();
+                            McProto.WriteVarInt(hs, 767);
+                            McProto.WriteString(hs, "localhost");
+                            hs.WriteByte((byte)(port >> 8));
+                            hs.WriteByte((byte)(port & 0xFF));
+                            McProto.WriteVarInt(hs, 2);
+                            McProto.SendPacket(s, 0x00, hs.ToArray());
+                            var ls = new MemoryStream();
+                            McProto.WriteString(ls, "Tester");
+                            ls.Write(new byte[16], 0, 16);
+                            McProto.SendPacket(s, 0x00, ls.ToArray());
+                            while (result == null)
+                            {
+                                int id;
+                                var body = McProto.ReadPacket(s, 65536, out id);
+                                if (id == 0x04)
+                                {
+                                    waits++;
+                                    int mid = McProto.ReadVarInt(body);
+                                    var resp = new MemoryStream();
+                                    McProto.WriteVarInt(resp, mid);
+                                    resp.WriteByte(0);                                  // "non capito", come il gioco
+                                    McProto.SendPacket(s, 0x02, resp.ToArray());
+                                }
+                                else result = id == 0x00 ? McProto.ReadString(body, 65536) : "(pacchetto " + id + ")";
+                            }
+                        }
+                        fakeDone.WaitOne(5000);
+                        Log("         attese: " + waits + ", risposta: " + result + ", il server vero ha visto: " + gotName);
+                        return waits >= 1 && result.Contains("server vero") && gotName == "Tester";
+                    }
+                    finally { wl.Stop(); try { if (fake != null) fake.Stop(); } catch { } }
+                });
+
                 Check("Personalizza: colori, descrizione in server.properties, logo 64x64", () =>
                 {
                     string comp = McText.ToComponent("&eCiao &b&lMarco&r \"ok\" &7{x}");
