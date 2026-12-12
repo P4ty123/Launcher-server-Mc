@@ -1242,7 +1242,9 @@ namespace MineServer
                                   Props.Get(cfg.ServerDir, "view-distance") == "8";
                         Log("         " + sum.Replace("\r\n", " | ").Replace("\n", " | "));
                         int n = Optimizer.Restore(cfg);
-                        return ok && n >= 3;
+                        bool spigot = File.Exists(Path.Combine(cfg.ServerDir, "spigot.yml"));
+                        Log("         file ripristinati: " + n + (spigot ? "" : " (niente spigot.yml/bukkit.yml in questa Paper)"));
+                        return ok && n >= (spigot ? 3 : 2);
                     });
                 }
 
