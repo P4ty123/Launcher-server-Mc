@@ -2249,6 +2249,11 @@ namespace MineServer
             sl.Wake.WakeRequested = who => UI(() => WakeUp(sl, who));
             sl.Wake.ServerReady = () => sl.Ready && sl.Proc.IsRunning;
             sl.Wake.AutoJoin = () => sl.Cfg.AutoJoin;
+            sl.Wake.MaxPlayers = () =>
+            {
+                int n;
+                return int.TryParse(Props.Get(sl.Cfg.ServerDir, "max-players"), out n) ? n : 20;
+            };
             ApplyWakeTexts(sl);
             slots.Add(sl);
             return sl;

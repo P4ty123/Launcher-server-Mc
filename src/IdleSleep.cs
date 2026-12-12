@@ -156,6 +156,8 @@ namespace MineServer
         public Func<string, bool> CanWake = delegate { return true; };
         /// <summary>true quando il server vero ha finito di caricare: chi aspetta viene collegato a lui.</summary>
         public Func<bool> ServerReady = delegate { return false; };
+        /// <summary>Giocatori massimi mostrati nella lista in pausa (max-players del server).</summary>
+        public Func<int> MaxPlayers = delegate { return 0; };
         /// <summary>Se true chi sveglia il server resta in attesa ("Accesso in corso...") ed entra da solo.</summary>
         public Func<bool> AutoJoin = delegate { return false; };
         /// <summary>Quanto tenere in attesa al massimo (poi si manda il messaggio "riprova").</summary>
@@ -361,6 +363,11 @@ namespace MineServer
             try { b.Close(); } catch { }
         }
 
+        int SafeMax()
+        {
+            try { return Math.Max(0, MaxPlayers()); } catch { return 0; }
+        }
+
         void AcceptLoop()
         {
             var l = tcp;
@@ -422,7 +429,7 @@ namespace MineServer
                         var status = new Dictionary<string, object>();
                         bool tag = !string.IsNullOrEmpty(PauseVersion);
                         status["version"] = new Dictionary<string, object> { { "name", tag ? PauseVersion : "In pausa" }, { "protocol", tag ? -1 : protocol } };
-                        status["players"] = new Dictionary<string, object> { { "max", 0 }, { "online", 0 } };
+                        status["players"] = new Dictionary<string, object> { { "max", SafeMax() }, { "online", 0 } };
                         status["description"] = new Dictionary<string, object> { { "text", PauseText } };
                         McProto.SendPacket(s, 0x00, McProto.StringBody(ser.Serialize(status)));
                         try

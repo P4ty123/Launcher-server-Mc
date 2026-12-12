@@ -374,6 +374,7 @@ namespace MineServer
                     var ev = new ManualResetEvent(false);
                     wl.WakeRequested = who => { woke = who; ev.Set(); };
                     wl.CanWake = n => n != "Intruso";
+                    wl.MaxPlayers = () => 2;
                     wl.Start(25599, 19199);
                     try
                     {
@@ -387,7 +388,7 @@ namespace MineServer
                         // come exaroton: al posto dei giocatori la scritta "In pausa" (versione diversa = protocollo -1)
                         string st = McProto.QueryStatus(25599, 5000) ?? "";
                         Log("         stato in pausa: " + st);
-                        bool tag = st.Contains("In pausa") && st.Contains("\"protocol\":-1");
+                        bool tag = st.Contains("In pausa") && st.Contains("\"protocol\":-1") && st.Contains("\"max\":2");
 
                         // Bedrock: Unconnected Ping -> Pong
                         bool pong;
