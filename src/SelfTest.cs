@@ -1236,7 +1236,9 @@ namespace MineServer
                         string sum = Optimizer.Apply(cfg, "bilanciato");
                         string pw = Path.Combine(cfg.ServerDir, "config", "paper-world-defaults.yml");
                         bool ok = File.Exists(pw) && File.ReadAllText(pw).Contains("redstone-implementation: ALTERNATE_CURRENT") &&
-                                  File.ReadAllText(Path.Combine(cfg.ServerDir, "spigot.yml")).Contains("animals: 24") &&
+                                  // le Paper nuove (26.x) non creano più spigot.yml
+                                  (!File.Exists(Path.Combine(cfg.ServerDir, "spigot.yml")) ||
+                                   File.ReadAllText(Path.Combine(cfg.ServerDir, "spigot.yml")).Contains("animals: 24")) &&
                                   Props.Get(cfg.ServerDir, "view-distance") == "8";
                         Log("         " + sum.Replace("\r\n", " | ").Replace("\n", " | "));
                         int n = Optimizer.Restore(cfg);

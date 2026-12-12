@@ -190,7 +190,9 @@ namespace MineServer
                     if (YamlSet(f, t[1], t[2])) ok++;
                 }
                 if (ok > 0) sb.AppendLine("• Paper: " + ok + " impostazioni (redstone, tramogge, mappe del tesoro, mob lontani, oggetti a terra...)");
-                if (missingFile > 0) sb.AppendLine("• Paper: alcuni file nascono al primo avvio del server. Accendilo una volta e premi di nuovo \"Ottimizza\".");
+                // le Paper nuove non hanno più spigot.yml/bukkit.yml: l'avviso serve solo se il server non è mai partito
+                bool started = File.Exists(Path.Combine(c.ServerDir, "config", "paper-world-defaults.yml"));
+                if (missingFile > 0 && !started) sb.AppendLine("• Paper: alcuni file nascono al primo avvio del server. Accendilo una volta e premi di nuovo \"Ottimizza\".");
             }
             if (profile == "modpack")
             {
