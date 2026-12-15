@@ -640,6 +640,30 @@ namespace MineServer
                     return ok;
                 });
 
+                Check("Crash di Forge che resta appeso + mod client nel crash report (Oculus)", () =>
+                {
+                    bool f1 = ServerProcess.IsFatalStartLine("[19:52:42] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server");
+                    bool f2 = ServerProcess.IsFatalStartLine("[19:52:42] [main/FATAL] [ne.mi.se.lo.ServerModLoader/]: Crash report saved to .\\crash-reports\\crash.txt");
+                    bool f3 = !ServerProcess.IsFatalStartLine("[19:52:42] [main/INFO]: Done (12.3s)! For help, type \"help\"");
+                    string d = TempDir();
+                    string mods = Path.Combine(d, "mods");
+                    Directory.CreateDirectory(mods);
+                    MakeJar(Path.Combine(mods, "oculus-mc1.20.1-1.8.0.jar"), "META-INF/mods.toml", "modLoader=\"javafml\"\n[[mods]]\nmodId=\"oculus\"\n");
+                    MakeJar(Path.Combine(mods, "create-1.20.1-0.5.1.j.jar"), "META-INF/mods.toml", "modLoader=\"javafml\"\n[[mods]]\nmodId=\"create\"\n");
+                    var log = new List<string> {
+                        "-- MOD oculus --",
+                        "Details:",
+                        "\tMod File: /C:/MineServerManager/server-forge/mods/oculus-mc1.20.1-1.8.0.jar",
+                        "\tFailure message: Oculus (oculus) has failed to load correctly",
+                        "\t\tjava.lang.RuntimeException: Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER",
+                        "\tMod Version: 1.8.0",
+                        "\tcreate-1.20.1-0.5.1.j.jar                         |Create                        |create                        |0.5.1.j             |COMMON_SET|Manifest: NOSIGNATURE",
+                        "[19:52:42] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server" };
+                    var sus = ModCheck.SuspectsFromCrash(log, d);
+                    Log("         fatale: " + f1 + " " + f2 + " " + f3 + "; sospette: " + string.Join(", ", sus));
+                    return f1 && f2 && f3 && sus.Count == 1 && sus[0] == "oculus-mc1.20.1-1.8.0.jar";
+                });
+
                 Check("Versioni di Forge/NeoForge/Fabric e versione installata", () =>
                 {
                     string rf, rn, rb;

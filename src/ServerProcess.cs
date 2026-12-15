@@ -129,6 +129,36 @@ namespace MineServer
             return null;
         }
 
+        /// <summary>Righe dopo cui il server non partirà più (Forge spesso resta appeso invece di chiudersi).</summary>
+        public static bool IsFatalStartLine(string line)
+        {
+            return line.IndexOf("Failed to start the minecraft server", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   line.IndexOf("Crash report saved to", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        int fatalFor;   // pid per cui è già partito il controllo
+
+        /// <summary>Dopo un errore fatale, se il processo è ancora vivo dopo 20 secondi lo chiudo: così parte il controllo del crash.</summary>
+        void CheckFatal(Process p, string line)
+        {
+            if (!IsFatalStartLine(line)) return;
+            int pid;
+            try { pid = p.Id; } catch { return; }
+            if (fatalFor == pid) return;
+            fatalFor = pid;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                Thread.Sleep(20000);
+                try
+                {
+                    if (p.HasExited || StopRequested) return;
+                    Raise("[Manager] Il server si è bloccato dopo l'errore qui sopra: lo chiudo.");
+                    p.Kill();
+                }
+                catch { }
+            });
+        }
+
         void CheckMissing(string line)
         {
             string id = MissingId(line);
@@ -186,8 +216,8 @@ namespace MineServer
             p.StartInfo = psi;
             p.EnableRaisingEvents = true;
             lock (missing) missing.Clear();
-            p.OutputDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); Raise(e.Data); } };
-            p.ErrorDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); Raise(e.Data); } };
+            p.OutputDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); CheckFatal(p, e.Data); Raise(e.Data); } };
+            p.ErrorDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); CheckFatal(p, e.Data); Raise(e.Data); } };
             p.Exited += OnExited;
 
             StopRequested = false;
