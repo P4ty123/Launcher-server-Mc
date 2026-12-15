@@ -360,69 +360,12 @@ namespace MineServer
                 Log("Scarico Paper build " + J.S(J.P(chosen, "id")) + "...");
                 Net.Download(url, Path.Combine(dir, target), Prog);
             }
-            else if (type == "Fabric")
+            else
             {
-                string loader = string.IsNullOrEmpty(loaderVersion) ? FirstStable(FabricMeta + "/loader") : loaderVersion;
-                string inst = FirstStable(FabricMeta + "/installer");
-                Log("Fabric loader " + loader + ", installer " + inst + ".");
-                target = "fabric-server-launch.jar";
-                Net.Download(FabricMeta + "/loader/" + ver + "/" + loader + "/" + inst + "/server/jar",
-                    Path.Combine(dir, target), Prog);
-                Log("Al primo avvio Fabric scaricherà da solo il server Mojang.");
-            }
-            else if (type == "Forge")
-            {
-                var promos = J.O(J.P(Net.GetJson(ForgePromos), "promos"));
-                string fv = string.IsNullOrEmpty(loaderVersion) ? null : loaderVersion;
-                if (fv != null) { }
-                else if (promos != null && promos.ContainsKey(ver + "-recommended")) fv = J.S(promos[ver + "-recommended"]);
-                else if (promos != null && promos.ContainsKey(ver + "-latest")) fv = J.S(promos[ver + "-latest"]);
-                if (fv == null) throw new Exception("Nessuna versione di Forge per " + ver + ".");
-                string full = ver + "-" + fv;
-                string instPath = Path.Combine(dir, "forge-installer.jar");
-                Log("Scarico l'installer di Forge " + full + "...");
-                Net.Download(ForgeMaven + full + "/forge-" + full + "-installer.jar", instPath, Prog);
-                Log("Eseguo l'installer di Forge (qualche minuto, scarica molte librerie)...");
-                Progress(-1);
-                int code = RunProcess(java, "-jar \"" + instPath + "\" --installServer", dir);
-                if (code != 0) throw new Exception("L'installer di Forge è terminato con errore (" + code + ").");
-
-                string argsFile = Path.Combine(dir, "libraries", "net", "minecraftforge", "forge", full, "win_args.txt");
-                if (File.Exists(argsFile))
-                {
-                    mode = "args";
-                    target = "libraries/net/minecraftforge/forge/" + full + "/win_args.txt";
-                }
-                else
-                {
-                    var jars = Directory.GetFiles(dir, "forge-*.jar")
-                        .Where(f => f.IndexOf("installer", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
-                    if (jars.Length == 0) throw new Exception("Forge installato ma non trovo il file da avviare.");
-                    target = Path.GetFileName(jars[0]);
-                }
-                try { File.Delete(instPath); } catch { }
-                try { File.Delete(instPath + ".log"); } catch { }
-            }
-
-            else if (type == "NeoForge")
-            {
-                string nv = string.IsNullOrEmpty(loaderVersion) ? NeoForgeFor(ver) : loaderVersion;
-                if (nv == null) throw new Exception("Nessuna versione di NeoForge per Minecraft " + ver + ".");
-                if (IsBeta(nv)) Log("Attenzione: per " + ver + " NeoForge è ancora in beta (" + nv + ").");
-                string instPath = Path.Combine(dir, "neoforge-installer.jar");
-                Log("Scarico l'installer di NeoForge " + nv + "...");
-                Net.Download(NeoMaven + nv + "/neoforge-" + nv + "-installer.jar", instPath, Prog);
-                Log("Eseguo l'installer di NeoForge (qualche minuto, scarica molte librerie)...");
-                Progress(-1);
-                int code = RunProcess(java, "-jar \"" + instPath + "\" --installServer", dir);
-                if (code != 0) throw new Exception("L'installer di NeoForge è terminato con errore (" + code + ").");
-                string argsRel = "libraries/net/neoforged/neoforge/" + nv + "/win_args.txt";
-                if (!File.Exists(Path.Combine(dir, argsRel.Replace('/', '\\'))))
-                    throw new Exception("NeoForge installato ma non trovo il file da avviare (" + argsRel + ").");
-                mode = "args";
-                target = argsRel;
-                try { File.Delete(instPath); } catch { }
-                try { File.Delete(instPath + ".log"); } catch { }
+                string[] r = InstallLoader(type, ver, dir, loaderVersion, java);
+                mode = r[0];
+                target = r[1];
+                loaderVersion = r[2];
             }
 
             File.WriteAllText(Path.Combine(dir, "eula.txt"), "eula=true\r\n");
@@ -453,9 +396,181 @@ namespace MineServer
             cfg.LaunchMode = mode;
             cfg.LaunchTarget = target;
             cfg.Geyser = geyser;
+            cfg.LoaderVersion = loaderVersion ?? "";
             cfg.Installed = true;
             cfg.Save();
             Progress(100);
+        }
+
+        /// <summary>Installa (o cambia) il loader Fabric/Forge/NeoForge nella cartella: mondo, mod e config restano.
+        /// Ritorna { modo di avvio, file da avviare, versione del loader usata }.</summary>
+        string[] InstallLoader(string type, string ver, string dir, string loaderVersion, string java)
+        {
+            string mode = "jar", target = "server.jar", used = null;
+            if (type == "Fabric")
+            {
+                string loader = string.IsNullOrEmpty(loaderVersion) ? FirstStable(FabricMeta + "/loader") : loaderVersion;
+                string inst = FirstStable(FabricMeta + "/installer");
+                Log("Fabric loader " + loader + ", installer " + inst + ".");
+                target = "fabric-server-launch.jar";
+                Net.Download(FabricMeta + "/loader/" + ver + "/" + loader + "/" + inst + "/server/jar",
+                    Path.Combine(dir, target), Prog);
+                Log("Al primo avvio Fabric scaricherà da solo il server Mojang.");
+                used = loader;
+            }
+            else if (type == "Forge")
+            {
+                var promos = J.O(J.P(Net.GetJson(ForgePromos), "promos"));
+                string fv = string.IsNullOrEmpty(loaderVersion) ? null : loaderVersion;
+                if (fv != null) { }
+                else if (promos != null && promos.ContainsKey(ver + "-recommended")) fv = J.S(promos[ver + "-recommended"]);
+                else if (promos != null && promos.ContainsKey(ver + "-latest")) fv = J.S(promos[ver + "-latest"]);
+                if (fv == null) throw new Exception("Nessuna versione di Forge per " + ver + ".");
+                string full = ver + "-" + fv;
+                used = fv;
+                string instPath = Path.Combine(dir, "forge-installer.jar");
+                Log("Scarico l'installer di Forge " + full + "...");
+                Net.Download(ForgeMaven + full + "/forge-" + full + "-installer.jar", instPath, Prog);
+                Log("Eseguo l'installer di Forge (qualche minuto, scarica molte librerie)...");
+                Progress(-1);
+                int code = RunProcess(java, "-jar \"" + instPath + "\" --installServer", dir);
+                if (code != 0) throw new Exception("L'installer di Forge è terminato con errore (" + code + ").");
+
+                string argsFile = Path.Combine(dir, "libraries", "net", "minecraftforge", "forge", full, "win_args.txt");
+                if (File.Exists(argsFile))
+                {
+                    mode = "args";
+                    target = "libraries/net/minecraftforge/forge/" + full + "/win_args.txt";
+                }
+                else
+                {
+                    var jars = Directory.GetFiles(dir, "forge-*.jar")
+                        .Where(f => f.IndexOf("installer", StringComparison.OrdinalIgnoreCase) < 0).ToArray();
+                    if (jars.Length == 0) throw new Exception("Forge installato ma non trovo il file da avviare.");
+                    var mine = jars.FirstOrDefault(f => Path.GetFileName(f).Contains(full));
+                    target = Path.GetFileName(mine ?? jars[0]);
+                }
+                try { File.Delete(instPath); } catch { }
+                try { File.Delete(instPath + ".log"); } catch { }
+            }
+
+            else if (type == "NeoForge")
+            {
+                string nv = string.IsNullOrEmpty(loaderVersion) ? NeoForgeFor(ver) : loaderVersion;
+                if (nv == null) throw new Exception("Nessuna versione di NeoForge per Minecraft " + ver + ".");
+                used = nv;
+                if (IsBeta(nv)) Log("Attenzione: per " + ver + " NeoForge è ancora in beta (" + nv + ").");
+                string instPath = Path.Combine(dir, "neoforge-installer.jar");
+                Log("Scarico l'installer di NeoForge " + nv + "...");
+                Net.Download(NeoMaven + nv + "/neoforge-" + nv + "-installer.jar", instPath, Prog);
+                Log("Eseguo l'installer di NeoForge (qualche minuto, scarica molte librerie)...");
+                Progress(-1);
+                int code = RunProcess(java, "-jar \"" + instPath + "\" --installServer", dir);
+                if (code != 0) throw new Exception("L'installer di NeoForge è terminato con errore (" + code + ").");
+                string argsRel = "libraries/net/neoforged/neoforge/" + nv + "/win_args.txt";
+                if (!File.Exists(Path.Combine(dir, argsRel.Replace('/', '\\'))))
+                    throw new Exception("NeoForge installato ma non trovo il file da avviare (" + argsRel + ").");
+                mode = "args";
+                target = argsRel;
+                try { File.Delete(instPath); } catch { }
+                try { File.Delete(instPath + ".log"); } catch { }
+            }
+            else throw new Exception("Tipo di server sconosciuto: " + type);
+            return new[] { mode, target, used };
+        }
+
+        /// <summary>Cambia solo la versione del loader (Forge/NeoForge/Fabric) di un server già installato.</summary>
+        public void ChangeLoader(AppConfig cfg, string loaderVersion)
+        {
+            if (!HasLoader(cfg.ServerType)) throw new Exception(cfg.ServerType + " non ha un loader da cambiare.");
+            Log("=== Cambio " + LoaderName(cfg.ServerType) + " di " + cfg.DisplayName + " a " + loaderVersion + " ===");
+            Log("Mondo, mod e impostazioni non vengono toccati.");
+            string java = EnsureJava(JavaMajorFor(cfg.McVersion));
+            string[] r = InstallLoader(cfg.ServerType, cfg.McVersion, cfg.ServerDir, loaderVersion, java);
+            cfg.JavaPath = java;
+            cfg.LaunchMode = r[0];
+            cfg.LaunchTarget = r[1];
+            cfg.LoaderVersion = r[2] ?? "";
+            cfg.Save();
+            Progress(100);
+        }
+
+        public static bool HasLoader(string type)
+        {
+            return type == "Fabric" || type == "Forge" || type == "NeoForge";
+        }
+
+        public static string LoaderName(string type)
+        {
+            return type == "Fabric" ? "Fabric loader" : type;
+        }
+
+        /// <summary>Versione del loader di un server installato: salvata, altrimenti letta dal file da avviare.</summary>
+        public static string CurrentLoader(AppConfig cfg)
+        {
+            if (!string.IsNullOrEmpty(cfg.LoaderVersion)) return cfg.LoaderVersion;
+            string t = (cfg.LaunchTarget ?? "").Replace('\\', '/');
+            Match m;
+            if (cfg.ServerType == "Forge")
+            {
+                m = Regex.Match(t, @"forge/[^/]+?-([^/]+)/");
+                if (m.Success) return m.Groups[1].Value;
+                m = Regex.Match(t, @"forge-[^-]+-([^-]+?)(-universal|-server|-shim)?\.jar$");
+                if (m.Success) return m.Groups[1].Value;
+            }
+            if (cfg.ServerType == "NeoForge")
+            {
+                m = Regex.Match(t, @"neoforge/([^/]+)/");
+                if (m.Success) return m.Groups[1].Value;
+            }
+            return null;
+        }
+
+        /// <summary>Versioni del loader disponibili per una versione di Minecraft (dalla più nuova) e quella consigliata.</summary>
+        public static List<string> GetLoaderVersions(string type, string mc, out string recommended)
+        {
+            recommended = null;
+            var list = new List<string>();
+            if (type == "Forge")
+            {
+                var promos = J.O(J.P(Net.GetJson(ForgePromos), "promos"));
+                if (promos != null && promos.ContainsKey(mc + "-recommended")) recommended = J.S(promos[mc + "-recommended"]);
+                else if (promos != null && promos.ContainsKey(mc + "-latest")) recommended = J.S(promos[mc + "-latest"]);
+                string xml = Net.GetString(ForgeMaven + "maven-metadata.xml");
+                foreach (Match m in Regex.Matches(xml, "<version>([^<]+)</version>"))
+                {
+                    string v = m.Groups[1].Value;
+                    if (!v.StartsWith(mc + "-")) continue;
+                    string fv = v.Substring(mc.Length + 1);
+                    if (fv.EndsWith("-" + mc)) fv = fv.Substring(0, fv.Length - mc.Length - 1);   // vecchie: 1.7.10-10.13.4.1614-1.7.10
+                    if (fv.Length > 0 && char.IsDigit(fv[0]) && !list.Contains(fv)) list.Add(fv);
+                }
+            }
+            else if (type == "NeoForge")
+            {
+                List<string> l;
+                if (NeoBuilds().TryGetValue(mc, out l)) list.AddRange(l);
+                recommended = NeoForgeFor(mc);
+            }
+            else if (type == "Fabric")
+            {
+                foreach (var v in J.A(Net.GetJson(FabricMeta + "/loader")) ?? new object[0])
+                {
+                    string s = J.S(J.P(v, "version"));
+                    if (s == null) continue;
+                    list.Add(s);
+                    if (recommended == null && true.Equals(J.P(v, "stable"))) recommended = s;
+                }
+            }
+            list.Sort(new VersionComparer());
+            list.Reverse();
+            if (recommended != null && !list.Contains(recommended)) list.Insert(0, recommended);
+            return list;
+        }
+
+        public static bool IsBetaLoader(string v)
+        {
+            return IsBeta(v ?? "");
         }
 
         static string FirstStable(string url)

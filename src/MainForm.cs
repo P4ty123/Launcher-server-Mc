@@ -37,7 +37,12 @@ namespace MineServer
         TabControl tabs;
 
         // Installa
-        ComboBox cbType, cbVersion;
+        ComboBox cbType, cbVersion, cbLoader;
+        Label lblLoader;
+        Button btnChangeLoader;
+        List<string> loaderValues = new List<string>();
+        int loaderToken;
+        ServerSlot loaderChanging;
         TextBox txtDir, txtInstallLog;
         CheckBox chkOptim, chkGeyser, chkEula;
         Button btnInstall, btnRefreshVers, btnModpack, btnWorld, btnClientMods, btnDisabledMods;
@@ -350,8 +355,16 @@ namespace MineServer
             cbVersion = new ComboBox();
             cbVersion.DropDownStyle = ComboBoxStyle.DropDownList;
             cbVersion.MaxDropDownItems = 20;
-            Put(p, cbVersion, 160, 80, 200, 0);
-            btnRefreshVers = Btn(p, "Aggiorna elenco", 370, 78, 130, (s, e) => LoadVersions());
+            Put(p, cbVersion, 160, 80, 120, 0);
+            btnRefreshVers = Btn(p, "Aggiorna elenco", 288, 78, 112, (s, e) => LoadVersions());
+            lblLoader = Lbl(p, "Forge:", 410, 82);
+            cbLoader = new ComboBox();
+            cbLoader.DropDownStyle = ComboBoxStyle.DropDownList;
+            cbLoader.MaxDropDownItems = 20;
+            Put(p, cbLoader, 478, 80, 170, 0);
+            btnChangeLoader = Btn(p, "Cambia solo Forge...", 656, 78, 170, (s, e) => ChangeLoaderClick());
+            themeTip.SetToolTip(btnChangeLoader, "Cambia la versione del loader del server già installato: mondo, mod e impostazioni restano.");
+            cbVersion.SelectedIndexChanged += (s, e) => LoadLoaderVersions();
 
             Lbl(p, "Cartella del server:", 12, 115);
             txtDir = Put(p, new TextBox(), 160, 115, 460, 0);
@@ -428,6 +441,10 @@ namespace MineServer
                 chkOptim.Enabled = true;
             }
             chkGeyser.Enabled = t == "Paper" || t == "Fabric" || t == "NeoForge";
+            bool hasLoader = Installer.HasLoader(t);
+            lblLoader.Visible = cbLoader.Visible = btnChangeLoader.Visible = hasLoader;
+            lblLoader.Text = t == "Fabric" ? "Loader:" : t + ":";
+            btnChangeLoader.Text = "Cambia solo " + (t == "Fabric" ? "il loader" : t) + "...";
             if (!chkGeyser.Enabled) chkGeyser.Checked = false;
             if (IsHandleCreated) LoadVersions();
         }
@@ -480,6 +497,8 @@ namespace MineServer
             cbType.Enabled = !b;
             cbVersion.Enabled = !b;
             btnRefreshVers.Enabled = !b;
+            if (cbLoader != null) cbLoader.Enabled = !b && loaderValues.Count > 0;
+            if (btnChangeLoader != null) btnChangeLoader.Enabled = !b;
             lblStatus.Text = status;
             if (!b)
             {
@@ -537,6 +556,7 @@ namespace MineServer
 
             bool optim = chkOptim.Enabled && chkOptim.Checked;
             bool gey = chkGeyser.Enabled && chkGeyser.Checked;
+            string loaderSel = Installer.HasLoader(t) ? SelLoader() : null;
             SetBusy(true, "Installazione in corso...");
 
             var inst = new Installer();
@@ -554,7 +574,7 @@ namespace MineServer
             Task.Run(() =>
             {
                 string err = null;
-                try { inst.InstallServer(cfg, t, ver, dir, optim, gey); }
+                try { inst.InstallServer(cfg, t, ver, dir, optim, gey, loaderSel); }
                 catch (Exception ex) { err = ex.Message; }
                 UI(() =>
                 {
@@ -574,10 +594,129 @@ namespace MineServer
             });
         }
 
+        /// <summary>Versione del loader scelta nel menu (null = consigliata).</summary>
+        string SelLoader()
+        {
+            int i = cbLoader.SelectedIndex;
+            if (i < 0 || i >= loaderValues.Count) return null;
+            return loaderValues[i];
+        }
+
+        void LoadLoaderVersions()
+        {
+            string t = SelType();
+            string ver = cbVersion.SelectedItem as string;
+            int token = ++loaderToken;
+            loaderValues.Clear();
+            cbLoader.Items.Clear();
+            if (!Installer.HasLoader(t) || ver == null || ver.Length == 0 || !char.IsDigit(ver[0]))
+            {
+                cbLoader.Enabled = false;
+                return;
+            }
+            cbLoader.Items.Add("Caricamento...");
+            cbLoader.SelectedIndex = 0;
+            cbLoader.Enabled = false;
+            Task.Run(() =>
+            {
+                List<string> list = null;
+                string rec = null;
+                try { list = Installer.GetLoaderVersions(t, ver, out rec); }
+                catch { }
+                UI(() =>
+                {
+                    if (token != loaderToken) return;
+                    cbLoader.Items.Clear();
+                    loaderValues.Clear();
+                    if (list == null || list.Count == 0)
+                    {
+                        cbLoader.Items.Add("consigliata");
+                        loaderValues.Add(null);
+                        cbLoader.SelectedIndex = 0;
+                        return;
+                    }
+                    foreach (var v in list)
+                    {
+                        string lab = v;
+                        if (v == rec) lab += "  (consigliata)";
+                        else if (Installer.IsBetaLoader(v)) lab += "  (beta)";
+                        cbLoader.Items.Add(lab);
+                        loaderValues.Add(v);
+                    }
+                    // il server scelto usa già questo loader: mostra la sua versione, altrimenti la consigliata
+                    string mine = cfg.Installed && cfg.ServerType == t && cfg.McVersion == ver ? Installer.CurrentLoader(cfg) : null;
+                    int i = mine != null ? loaderValues.IndexOf(mine) : -1;
+                    if (i < 0 && rec != null) i = loaderValues.IndexOf(rec);
+                    cbLoader.SelectedIndex = i >= 0 ? i : 0;
+                    cbLoader.Enabled = !busy;
+                });
+            });
+        }
+
+        void ChangeLoaderClick()
+        {
+            if (busy) return;
+            string t = SelType();
+            var sl = cur;
+            var c = sl.Cfg;
+            if (!c.Installed) { Msg("Il server scelto non è ancora installato: usa \"Installa server\" e scegli lì la versione."); return; }
+            if (!Installer.HasLoader(c.ServerType)) { Msg("\"" + c.DisplayName + "\" è un server " + c.ServerType + ": non ha Forge, NeoForge o Fabric da cambiare."); return; }
+            if (c.ServerType != t) { Msg("\"" + c.DisplayName + "\" è un server " + c.ServerType + ": scegli " + c.ServerType + " in \"Tipo di server\"."); return; }
+            string ver = cbVersion.SelectedItem as string;
+            if (ver != c.McVersion)
+            {
+                Msg("Per cambiare solo " + Installer.LoaderName(t) + " lascia la stessa versione di Minecraft del server (" + c.McVersion + ").\n\n" +
+                    "Cambiare versione di Minecraft è un'altra cosa (può rovinare mondo e mod).");
+                return;
+            }
+            string lv = SelLoader();
+            if (lv == null) { Msg("Scegli una versione nel menu \"" + lblLoader.Text.TrimEnd(':') + "\"."); return; }
+            string now = Installer.CurrentLoader(c);
+            if (lv == now) { Msg("\"" + c.DisplayName + "\" usa già " + Installer.LoaderName(t) + " " + lv + "."); return; }
+            if (sl.Proc.IsRunning || sl.Sleeping) { Msg("Ferma prima \"" + c.DisplayName + "\" (scheda 2. Console, pulsante Ferma), poi riprova."); return; }
+            if (!Ask("Cambio " + Installer.LoaderName(t) + " di \"" + c.DisplayName + "\"\n\n" +
+                     "da:  " + (now ?? "(sconosciuta)") + "\na:    " + lv + "\n\n" +
+                     "Il mondo, le mod e le impostazioni NON vengono toccati: cambia solo il programma che avvia il server.\n" +
+                     "Se non va, puoi sempre rimettere la versione di prima da qui.\n\nProcedo?")) return;
+
+            loaderChanging = sl;
+            SetBusy(true, "Cambio " + Installer.LoaderName(t) + "...");
+            var inst = new Installer();
+            inst.Log = s => UI(() => AppendInstallLog(s));
+            inst.Progress = pc => UI(() =>
+            {
+                if (pc < 0) progress.Style = ProgressBarStyle.Marquee;
+                else { progress.Style = ProgressBarStyle.Blocks; progress.Value = Math.Max(0, Math.Min(100, pc)); }
+            });
+            Task.Run(() =>
+            {
+                string err = null;
+                try { inst.ChangeLoader(c, lv); }
+                catch (Exception ex) { err = ex.Message; }
+                UI(() =>
+                {
+                    loaderChanging = null;
+                    SetBusy(false, err == null ? "Fatto!" : "Errore");
+                    if (err != null)
+                    {
+                        AppendInstallLog("ERRORE: " + err);
+                        Msg("Cambio non riuscito, il server resta com'era:\n\n" + err);
+                        return;
+                    }
+                    AppendInstallLog("=== " + Installer.LoaderName(t) + " " + lv + " installato ===");
+                    sl.Add("[Manager] " + Installer.LoaderName(t) + " cambiato a " + lv + ".");
+                    RefreshAll();
+                    Msg("Fatto: \"" + c.DisplayName + "\" ora usa " + Installer.LoaderName(t) + " " + lv + ".\n\nVai nella scheda Console e premi Avvia.");
+                });
+            });
+        }
+
         void UpdateInstalledLabel()
         {
+            string lv = cfg.Installed && Installer.HasLoader(cfg.ServerType) ? Installer.CurrentLoader(cfg) : null;
             lblInstalled.Text = cfg.Installed
-                ? "Server installato: " + cfg.ServerType + " " + cfg.McVersion + "   →   " + cfg.ServerDir
+                ? "Server installato: " + cfg.ServerType + " " + cfg.McVersion +
+                  (lv != null ? " (" + Installer.LoaderName(cfg.ServerType) + " " + lv + ")" : "") + "   →   " + cfg.ServerDir
                 : "Nessun server installato: scegli tipo e versione, poi premi Installa.";
             lblInstalled.ForeColor = cfg.Installed ? Color.DarkGreen : Color.DarkOrange;
         }
@@ -652,6 +791,7 @@ namespace MineServer
         {
             if (!s.Cfg.Installed) { if (!quiet) Msg("Prima installa il server (scheda 1)."); return false; }
             if (s.Proc.IsRunning) return true;
+            if (s == loaderChanging) { if (!quiet) Msg("Sto cambiando la versione del loader di questo server: aspetta che finisca (scheda 1)."); return false; }
             if (s.Sleeping)
             {
                 s.Sleeping = false;
@@ -2682,6 +2822,7 @@ namespace MineServer
                     c.JavaPath = java;
                     c.LaunchMode = det.Mode;
                     c.LaunchTarget = det.Target;
+                    c.LoaderVersion = det.LoaderVersion ?? "";
                     c.Geyser = det.Geyser;
                     c.Installed = true;
                     if (slots.Any(x => x.Cfg.Installed)) c.RamGB = 4;

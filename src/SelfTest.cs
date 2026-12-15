@@ -640,6 +640,27 @@ namespace MineServer
                     return ok;
                 });
 
+                Check("Versioni di Forge/NeoForge/Fabric e versione installata", () =>
+                {
+                    string rf, rn, rb;
+                    var f = Installer.GetLoaderVersions("Forge", "1.20.1", out rf);
+                    var n = Installer.GetLoaderVersions("NeoForge", "1.21.1", out rn);
+                    var b = Installer.GetLoaderVersions("Fabric", "1.21.1", out rb);
+                    Log("         Forge 1.20.1: " + f.Count + " (consigliata " + rf + ", es. " + string.Join(", ", f.Take(4)) + ")");
+                    Log("         NeoForge 1.21.1: " + n.Count + " (consigliata " + rn + "), Fabric: " + b.Count + " (consigliata " + rb + ")");
+                    var c = new AppConfig();
+                    c.ServerType = "Forge";
+                    c.LaunchTarget = "libraries/net/minecraftforge/forge/1.20.1-47.4.28/win_args.txt";
+                    bool p1 = Installer.CurrentLoader(c) == "47.4.28";
+                    c.LaunchTarget = "forge-1.16.5-36.2.39.jar";
+                    bool p2 = Installer.CurrentLoader(c) == "36.2.39";
+                    c.ServerType = "NeoForge";
+                    c.LaunchTarget = "libraries/net/neoforged/neoforge/21.1.77/win_args.txt";
+                    bool p3 = Installer.CurrentLoader(c) == "21.1.77";
+                    Log("         lettura versione installata: " + p1 + " " + p2 + " " + p3);
+                    return f.Contains("47.2.0") && f.Contains("47.4.28") && rf != null && n.Count > 5 && rn != null && b.Count > 5 && rb != null && p1 && p2 && p3;
+                });
+
                 Check("NeoForge: versioni di Minecraft dalle build", () =>
                 {
                     bool ok = Installer.NeoForgeMc("21.1.77") == "1.21.1" && Installer.NeoForgeMc("20.4.237") == "1.20.4" &&
@@ -1089,6 +1110,29 @@ namespace MineServer
                 return File.Exists(cfg.JavaPath);
             });
             if (!installed) return;
+
+            if (type == "Forge" || type == "NeoForge")
+            {
+                // cambio solo del loader su un server installato (poi parte con quello)
+                Check(ver + "  Cambio versione di " + type + " (mondo e mod restano)", () =>
+                {
+                    string rec;
+                    var l = Installer.GetLoaderVersions(type, ver, out rec);
+                    string now = Installer.CurrentLoader(cfg);
+                    string other = l.FirstOrDefault(x => x != now && !Installer.IsBetaLoader(x));
+                    Log("         " + l.Count + " versioni, consigliata " + rec + ", installata " + now + ", provo " + other);
+                    if (other == null) return now != null;
+                    File.WriteAllText(Path.Combine(cfg.ServerDir, "segnaposto-mod.txt"), "resto qui");
+                    var inst = new Installer();
+                    inst.Log = s => Log("         " + s);
+                    inst.ChangeLoader(cfg, other);
+                    bool ok = Installer.CurrentLoader(cfg) == other && cfg.LoaderVersion == other &&
+                              File.Exists(Path.Combine(cfg.ServerDir, cfg.LaunchTarget.Replace('/', '\\'))) &&
+                              File.Exists(Path.Combine(cfg.ServerDir, "segnaposto-mod.txt"));
+                    Log("         ora: " + cfg.LaunchTarget);
+                    return ok;
+                });
+            }
 
             var sp = new ServerProcess(cfg);
             var lines = new List<string>();

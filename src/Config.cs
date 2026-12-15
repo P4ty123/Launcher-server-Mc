@@ -78,6 +78,7 @@ namespace MineServer
         public string JavaPath = "";
         public string LaunchMode = "jar";   // "jar" oppure "args" (Forge moderno)
         public string LaunchTarget = "";
+        public string LoaderVersion = "";
         public bool Installed = false;
         public bool AutoRestart = true;
         public bool BackupEnabled = true;
@@ -150,6 +151,7 @@ namespace MineServer
             JavaPath = Ini.S(d, "JavaPath", JavaPath);
             LaunchMode = Ini.S(d, "LaunchMode", LaunchMode);
             LaunchTarget = Ini.S(d, "LaunchTarget", LaunchTarget);
+            LoaderVersion = Ini.S(d, "LoaderVersion", LoaderVersion);
             Installed = Ini.B(d, "Installed", Installed);
             AutoRestart = Ini.B(d, "AutoRestart", AutoRestart);
             BackupEnabled = Ini.B(d, "BackupEnabled", BackupEnabled);
@@ -207,6 +209,7 @@ namespace MineServer
                 sb.AppendLine("JavaPath=" + JavaPath);
                 sb.AppendLine("LaunchMode=" + LaunchMode);
                 sb.AppendLine("LaunchTarget=" + LaunchTarget);
+                sb.AppendLine("LoaderVersion=" + LoaderVersion);
                 sb.AppendLine("Installed=" + Installed);
                 sb.AppendLine("AutoRestart=" + AutoRestart);
                 sb.AppendLine("BackupEnabled=" + BackupEnabled);
