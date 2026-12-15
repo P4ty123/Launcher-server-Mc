@@ -499,6 +499,32 @@ namespace MineServer
             string dir = txtDir.Text.Trim();
             if (dir == "") { Msg("Scegli una cartella per il server."); return; }
 
+            // server già installato + tipo o cartella diversi: di solito si vuole un server NUOVO, non perdere questo dall'elenco
+            if (cfg.Installed && (cfg.ServerType != t ||
+                !string.Equals(ServerTools.Full(cfg.ServerDir), ServerTools.Full(dir), StringComparison.OrdinalIgnoreCase)))
+            {
+                string old = cfg.DisplayName + " (" + cfg.ServerType + " " + cfg.McVersion + ")";
+                int pick = ChooseOne("Installa server", "\"" + old + "\" è già installato.\nCosa vuoi fare?",
+                    new[]
+                    {
+                        "Crea un NUOVO server " + t + " " + ver + "  (\"" + cfg.DisplayName + "\" resta com'è, consigliato)",
+                        "Sostituisci \"" + cfg.DisplayName + "\" con " + t + " " + ver + "  (i suoi file restano sul disco)"
+                    });
+                if (pick < 0) return;
+                if (pick == 0)
+                {
+                    var nc = gcfg.AddServer(t + " " + ver);
+                    if (slots.Any(x => x.Cfg.Installed)) nc.RamGB = Math.Min(cfg.RamGB, 4);
+                    nc.Save();
+                    var nsl = AddSlot(nc);
+                    RebuildCombo();
+                    SwitchTo(nsl);
+                    tabs.SelectedIndex = 1;
+                    dir = DefaultDir(t);
+                    txtDir.Text = dir;
+                }
+            }
+
             if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
             {
                 bool same = cfg.Installed && string.Equals(Path.GetFullPath(cfg.ServerDir).TrimEnd('\\'),
