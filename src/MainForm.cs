@@ -3142,7 +3142,8 @@ namespace MineServer
                         string listFile = Path.Combine(c.ServerDir, "mod-da-scaricare-a-mano.txt");
                         try { File.WriteAllLines(listFile, importer.ManualDownloads); } catch { }
                         sb.AppendLine();
-                        sb.AppendLine(importer.ManualDownloads.Count + " mod NON si possono scaricare in automatico da CurseForge (lo vieta l'autore).");
+                        sb.AppendLine(importer.ManualDownloads.Count + " mod NON scaricate da CurseForge nemmeno riprovando (lo vieta l'autore o CurseForge ha rifiutato).");
+                        sb.AppendLine("ATTENZIONE: senza queste il server potrebbe non partire.");
                         sb.AppendLine("Scaricale dal sito e mettile nella cartella mods: l'elenco è in " + listFile + ".");
                         sb.AppendLine("In alternativa usa il \"Server Pack\" del modpack o la cartella dell'app CurseForge.");
                     }

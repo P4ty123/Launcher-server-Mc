@@ -386,24 +386,24 @@ namespace MineServer
                 string mods = Path.Combine(dir, "mods");
                 Directory.CreateDirectory(mods);
                 int i = 0;
+                var retry = new List<string[]>();
                 foreach (var f in files)
                 {
                     i++;
                     if (false.Equals(J.P(f, "required"))) continue;
                     string pid = J.S(J.P(f, "projectID")), fid = J.S(J.P(f, "fileID"));
-                    string url = "https://www.curseforge.com/api/v1/mods/" + pid + "/files/" + fid + "/download";
-                    try
-                    {
-                        string saved = Net.DownloadToFolder(url, mods);
-                        if (!saved.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) { File.Delete(saved); continue; }   // resource/shader pack
-                        Downloaded++;
-                    }
-                    catch
-                    {
-                        ManualDownloads.Add("https://www.curseforge.com/projects/" + pid + "  (file " + fid + ")");
-                    }
+                    // CurseForge con tanti download di fila ogni tanto rifiuta: riprovo subito un paio di volte, poi alla fine
+                    if (!TryCurseForge(pid, fid, mods, new[] { 0, 3000 })) retry.Add(new[] { pid, fid });
                     Progress(i * 100 / Math.Max(1, files.Length));
                     if (i % 20 == 0) Log("  " + i + "/" + files.Length + " mod...");
+                }
+                if (retry.Count > 0)
+                {
+                    Log("  " + retry.Count + " mod non scaricate al primo giro: aspetto 30 secondi e riprovo...");
+                    System.Threading.Thread.Sleep(30000);
+                    foreach (var r in retry)
+                        if (!TryCurseForge(r[0], r[1], mods, new[] { 0, 8000 }))
+                            ManualDownloads.Add("https://www.curseforge.com/projects/" + r[0] + "  (file " + r[1] + ")");
                 }
                 string ovDir = J.S(J.P(o, "overrides")) ?? "overrides";
                 int ov = ExtractPrefix(z, ovDir.TrimEnd('/') + "/", dir);
@@ -411,6 +411,25 @@ namespace MineServer
                 if (ManualDownloads.Count > 0)
                     Log("Attenzione: " + ManualDownloads.Count + " mod non si possono scaricare in automatico (l'autore lo vieta o CurseForge ha rifiutato).");
             }
+        }
+
+        /// <summary>Scarica un file di CurseForge con qualche tentativo (attese in millisecondi). true = scaricato o non è una mod.</summary>
+        bool TryCurseForge(string pid, string fid, string mods, int[] waits)
+        {
+            string url = "https://www.curseforge.com/api/v1/mods/" + pid + "/files/" + fid + "/download";
+            foreach (int w in waits)
+            {
+                if (w > 0) System.Threading.Thread.Sleep(w);
+                try
+                {
+                    string saved = Net.DownloadToFolder(url, mods);
+                    if (!saved.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) { File.Delete(saved); return true; }   // resource/shader pack
+                    Downloaded++;
+                    return true;
+                }
+                catch { }
+            }
+            return false;
         }
 
         void CopyInstance(string src, string dir)
