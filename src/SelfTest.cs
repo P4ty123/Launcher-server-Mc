@@ -499,6 +499,16 @@ namespace MineServer
                     finally { wl.Stop(); try { if (fake != null) fake.Stop(); } catch { } }
                 });
 
+                Check("Mod mancanti riconosciute nel log (Forge e Fabric)", () =>
+                {
+                    string a = ServerProcess.MissingId("\tMod ID: 'geckolib', Requested by: 'ribbits', Expected range: '[4.4.5,)', Actual version: '[MISSING]'");
+                    string b = ServerProcess.MissingId(" - Mod 'Ribbits' (ribbits) 3.0.4 requires version 4.4.5 or later of mod 'GeckoLib' (geckolib), which is missing!");
+                    string c = ServerProcess.MissingId(" - Mod 'Foo' (foo) 1.0 requires any version of architectury, which is missing!");
+                    string d = ServerProcess.MissingId("[18:43:07] [main/INFO] Found 15 dependencies adding them to mods collection");
+                    Log("         " + a + ", " + b + ", " + c + ", " + (d ?? "(niente)"));
+                    return a == "geckolib" && b == "geckolib" && c == "architectury" && d == null;
+                });
+
                 Check("Personalizza: colori, descrizione in server.properties, logo 64x64", () =>
                 {
                     string comp = McText.ToComponent("&eCiao &b&lMarco&r \"ok\" &7{x}");

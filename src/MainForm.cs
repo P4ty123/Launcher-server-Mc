@@ -2244,6 +2244,7 @@ namespace MineServer
             sl.Proc.StateChanged += () => Task.Run(() => ApplyPowerPlan());
             sl.Proc.StateChanged += () => { if (!sl.Proc.IsRunning) sl.Ready = false; };
             sl.Proc.Started += pid => { sl.Ready = false; OnServerStarted(sl, pid); };
+            sl.Proc.MissingMods += ids => UI(() => OfferMissingMods(sl, ids));
             sl.Wake.Log = m => sl.Add("[Pausa] " + m);
             sl.Wake.CanWake = n => CanWake(sl.Cfg, n);
             sl.Wake.WakeRequested = who => UI(() => WakeUp(sl, who));
@@ -3353,6 +3354,48 @@ namespace MineServer
                     StartSlot(sl, false);
                 });
             });
+        }
+
+        /// <summary>
+        /// Il server non parte perché mancano mod richieste da altre: se sono in mods-disattivate propongo di rimetterle,
+        /// altrimenti spiego dove prenderle.
+        /// </summary>
+        void OfferMissingMods(ServerSlot sl, List<string> ids)
+        {
+            var c = sl.Cfg;
+            var back = new List<string>();
+            try
+            {
+                foreach (var f in ModCheck.DisabledFiles(c.ServerDir))
+                {
+                    string jar = Path.Combine(c.ServerDir, ModCheck.DisabledFolder, f);
+                    string id = "";
+                    try { id = ModCheck.Read(jar).Id; } catch { }
+                    if (ids.Any(x => x.Equals(id, StringComparison.OrdinalIgnoreCase))) back.Add(f);
+                }
+            }
+            catch { }
+            if (back.Count > 0)
+            {
+                if (Ask("\"" + c.DisplayName + "\" non parte perché mancano delle mod che servono ad altre.\n\n" +
+                        "Queste sono in \"" + ModCheck.DisabledFolder + "\" (spostate prima):\n• " + string.Join("\n• ", back) +
+                        "\n\nLe rimetto nel server e lo riaccendo?"))
+                {
+                    ModCheck.Enable(c.ServerDir, back);
+                    if (sl == cur) RefreshMods();
+                    StartSlot(sl, false);
+                    return;
+                }
+            }
+            string manual = Path.Combine(c.ServerDir, "mod-da-scaricare-a-mano.txt");
+            Msg("\"" + c.DisplayName + "\" non parte perché nella cartella mods del server mancano queste mod (servono ad altre mod):\n\n• " +
+                string.Join("\n• ", ids) + "\n\n" +
+                "Come rimediare:\n" +
+                "1. Sul PC dove giochi, nell'app CurseForge apri il modpack, clicca i tre puntini e \"Apri cartella\".\n" +
+                "2. Copia i file .jar di queste mod dalla cartella \"mods\" alla cartella \"mods\" del server (scheda 3, \"Apri cartella server\").\n" +
+                "   Oppure copia tutta la cartella mods: il programma poi toglie da solo quelle solo client.\n" +
+                "3. Riaccendi il server." +
+                (File.Exists(manual) ? "\n\nNella cartella del server c'è anche \"mod-da-scaricare-a-mano.txt\": sono le mod che CurseForge non ha lasciato scaricare in automatico." : ""));
         }
 
         // ------------------------------------------------------------ spark

@@ -359,6 +359,8 @@ namespace MineServer
         {
             var res = new List<string>();
             if (lines == null || !lines.Any(l => ClientCrash.IsMatch(l))) return res;
+            // mod mancanti: non è colpa di mod solo client (e il log elenca tante mod che non c'entrano)
+            if (lines.Any(l => l.Contains("[MISSING]") || l.Contains("which is missing"))) return res;
             string modsDir = Path.Combine(serverDir, "mods");
             if (!Directory.Exists(modsDir)) return res;
             var files = Directory.GetFiles(modsDir, "*.jar").Select(Path.GetFileName).ToList();

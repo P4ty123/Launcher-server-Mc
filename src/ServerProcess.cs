@@ -21,6 +21,13 @@ namespace MineServer
         public event Action<string> Output;
         public event Action StateChanged;
         public event Action<int> Started;
+        /// <summary>Il server non è partito perché mancano delle mod richieste da altre (id delle mod mancanti).</summary>
+        public event Action<List<string>> MissingMods;
+        readonly List<string> missing = new List<string>();
+        // Forge/NeoForge: "Mod ID: 'geckolib', Requested by: 'x', ... Actual version: '[MISSING]'"
+        static readonly Regex MissingForge = new Regex(@"Mod ID: '([^']+)', Requested by: '[^']+'.*'\[MISSING\]'");
+        // Fabric: "... requires any version of geckolib, which is missing!" / "... of mod 'GeckoLib' (geckolib), which is missing!"
+        static readonly Regex MissingFabric = new Regex(@"(?:of (?:mod '[^']*' \(([a-z0-9_\-]+)\)|([a-z0-9_\-]+))).*?, which is missing");
         public volatile bool StopRequested;
         public DateTime StartedAt;
 
@@ -112,6 +119,23 @@ namespace MineServer
                    " -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8";
         }
 
+        /// <summary>Id della mod mancante se la riga del log dice che ne manca una, altrimenti null.</summary>
+        public static string MissingId(string line)
+        {
+            if (line.IndexOf("MISSING", StringComparison.Ordinal) < 0 && line.IndexOf("which is missing", StringComparison.Ordinal) < 0) return null;
+            var m = MissingForge.Match(line);
+            if (m.Success) return m.Groups[1].Value;
+            if ((m = MissingFabric.Match(line)).Success) return m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : m.Groups[2].Value;
+            return null;
+        }
+
+        void CheckMissing(string line)
+        {
+            string id = MissingId(line);
+            if (string.IsNullOrEmpty(id)) return;
+            lock (missing) if (!missing.Contains(id)) missing.Add(id);
+        }
+
         void Raise(string s)
         {
             var h = Output;
@@ -161,8 +185,9 @@ namespace MineServer
             var p = new Process();
             p.StartInfo = psi;
             p.EnableRaisingEvents = true;
-            p.OutputDataReceived += (s, e) => { if (e.Data != null) Raise(e.Data); };
-            p.ErrorDataReceived += (s, e) => { if (e.Data != null) Raise(e.Data); };
+            lock (missing) missing.Clear();
+            p.OutputDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); Raise(e.Data); } };
+            p.ErrorDataReceived += (s, e) => { if (e.Data != null) { CheckMissing(e.Data); Raise(e.Data); } };
             p.Exited += OnExited;
 
             StopRequested = false;
@@ -193,6 +218,17 @@ namespace MineServer
             try { code = p.ExitCode; } catch { }
             Raise("[Manager] Server fermato (codice " + code + ").");
             FireState();
+
+            List<string> miss;
+            lock (missing) miss = missing.ToList();
+            if (miss.Count > 0 && !StopRequested)
+            {
+                // riavviare non serve: senza quelle mod il server non partirà mai
+                Raise("[Manager] Il server non parte perché mancano queste mod (servono ad altre mod): " + string.Join(", ", miss) + ".");
+                var h = MissingMods;
+                if (h != null) h(miss);
+                return;
+            }
 
             if (StopRequested || !cfg.AutoRestart) return;
 
